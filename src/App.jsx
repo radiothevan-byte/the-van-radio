@@ -21,6 +21,7 @@ import { renderRouteImage } from "./routeimage.js";
 import { LOGO_NOBG_B64 } from "./brandlogo.js";
 import AtlasSheet from "./atlassheet.jsx";
 import { REDESIGN_CSS } from "./redesign.js";
+import { POSTCARD_CSS } from "./postcardstyle.js";
 import { ContentProvider, SongOfTheDayCard, VanPollCard, SongPlayLink, CONTENT_CSS } from "./content.jsx";
 import { athensToday, journeyIsLive } from "./journeyschedule.js";
 import { NotificationsBell, PUSH_CSS } from "./push.jsx";
@@ -497,6 +498,26 @@ function FavoritesView({ journeys, favorites, currentId, isPlaying, onPlay, onFa
     }).catch(() => { if (alive) setCardSongs((prev) => { const o = { ...prev }; myVanPostcards.forEach((p) => { if (typeof p.musicUrl !== "string" && !o[p.id]) o[p.id] = { songTitle: "", artist: "", musicUrl: "" }; }); return o; }); });
     return () => { alive = false; };
   }, [needsSongLookup]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Route songs saved before the name / message were stored with them: fill them in once from the live list.
+  const [routeInfo, setRouteInfo] = useState({});
+  const routeIdOf = (sid) => (/^route-/.test(sid) && !/^route-route-/.test(sid) ? sid.slice(6) : "");
+  const needsRouteLookup = category === "songs" && myVanSongs.some((s) => routeIdOf(s.id) && typeof s.message !== "string" && !routeInfo[s.id]);
+  useEffect(() => {
+    if (!needsRouteLookup) return undefined;
+    let alive = true;
+    const mark = (m) => {
+      const marks = {};
+      myVanSongs.forEach((s) => { const id = routeIdOf(s.id); if (id && typeof s.message !== "string") marks[s.id] = m[id] || { name: "", message: "" }; });
+      setRouteInfo((prev) => ({ ...prev, ...marks }));
+    };
+    fetchRouteSubmissionsForAtlas().then((list) => {
+      if (!alive) return;
+      const m = {};
+      list.forEach((e) => { m[e.id] = { name: e.displayName || "", message: e.story || "" }; });
+      mark(m);
+    }).catch(() => { if (alive) mark({}); });
+    return () => { alive = false; };
+  }, [needsRouteLookup]); // eslint-disable-line react-hooks/exhaustive-deps
   const favJourneys = journeys.filter((j) => favorites.includes(j.id));
   return (
     <div className="view fade-in">
@@ -545,7 +566,9 @@ function FavoritesView({ journeys, favorites, currentId, isPlaying, onPlay, onFa
           </div>
         ) : (
           <div className="myvan-song-list">
-            {myVanSongs.map((s) => (
+            {myVanSongs.map((s0) => {
+              const s = typeof s0.message === "string" ? s0 : { ...s0, ...(routeInfo[s0.id] || {}) };
+              return (
               <div className="myvan-song-row" key={s.id}>
                 <div className="myvan-song-info">
                   <div className="myvan-song-title">{s.title}{s.artist ? ` — ${s.artist}` : ""}</div>
@@ -553,12 +576,13 @@ function FavoritesView({ journeys, favorites, currentId, isPlaying, onPlay, onFa
                 </div>
                 <div className="myvan-song-actions">
                   {s.musicUrl && (
-                    <SongPlayLink className="myvan-song-link" song={{ id: s.id, title: s.title, artist: s.artist, link: s.musicUrl, info: s.name || s.message ? { destination: s.placeName, name: s.name || "", message: s.message || "" } : undefined, share: /^route-/.test(s.id) && !/^route-route-/.test(s.id) ? { kind: "route", id: s.id.slice(6), entry: { id: s.id.slice(6), placeName: s.placeName, displayName: s.name || "", story: s.message || "", songTitle: s.title, artist: s.artist, musicUrl: s.musicUrl } } : undefined }} heading="My Van" ariaLabel={t("content.song.play")}>▶</SongPlayLink>
+                    <SongPlayLink className="myvan-song-link" song={{ id: s.id, title: s.title, artist: s.artist, link: s.musicUrl, info: s.placeName || s.name || s.message ? { destination: s.placeName, name: s.name || "", message: s.message || "" } : undefined, share: /^route-/.test(s.id) && !/^route-route-/.test(s.id) ? { kind: "route", id: s.id.slice(6), entry: { id: s.id.slice(6), placeName: s.placeName, displayName: s.name || "", story: s.message || "", songTitle: s.title, artist: s.artist, musicUrl: s.musicUrl } } : undefined }} heading="My Van" ariaLabel={t("content.song.play")}>▶</SongPlayLink>
                   )}
                   <button className="myvan-song-remove" onClick={() => onRemoveSong(s.id)}><X size={16} /></button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )
       )}
@@ -3381,7 +3405,7 @@ function TheVanAppInner() {
     <PromotionsProvider webhookUrl={ROUTE_SHEET_WEBHOOK_URL} actions={promoActions}>
     <ContentProvider webhookUrl={ROUTE_SHEET_WEBHOOK_URL} onEvent={trackEvent} myVanSongs={myVanSongs} onSaveSong={handleSaveSong} onSongPlay={() => setIsPlaying(false)}>
     <div className="app-root">
-      <style>{CSS}{PROMO_CSS}{CONTENT_CSS}{PUSH_CSS}{REDESIGN_CSS}</style>
+      <style>{CSS}{PROMO_CSS}{CONTENT_CSS}{PUSH_CSS}{REDESIGN_CSS}{POSTCARD_CSS}</style>
       {tab !== "home" && <div className="rd-atmo" aria-hidden="true"><img src={HOME_HERO_WEBP} alt="" /></div>}
       <audio
         ref={audioRef}

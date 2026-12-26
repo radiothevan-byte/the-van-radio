@@ -107,5 +107,14 @@ with sync_playwright() as p:
         pg.locator(".myvan-song-link").first.click(); pg.wait_for_timeout(700)
         check(pg.locator(".sp-sheet .sp-route").count() == 1, "My Van player also shows the route info")
     else: check(False, "My Van song link present")
+    ctx.close()
+    # a song saved by an older version (no name / message stored) is completed from the live list
+    ctx, pg = new(b)
+    pg.goto(BASE + "/"); pg.evaluate("""localStorage.setItem('tvr_my_van_songs', JSON.stringify([{id:'route-RS-1',title:'Είναι ωραία στον παράδεισο',artist:'Τρύπες',musicUrl:'https://www.youtube.com/watch?v=dQw4w9WgXcQ',placeName:'Πάρος'}]))""")
+    pg.goto(BASE + "/myvan"); pg.wait_for_timeout(1000)
+    pg.locator(".myvan-tab", has_text="Songs").click(); pg.wait_for_timeout(1200)
+    pg.locator(".myvan-song-link").first.click(); pg.wait_for_timeout(700)
+    tx = pg.locator(".sp-sheet .sp-route").inner_text() if pg.locator(".sp-sheet .sp-route").count() else ""
+    check("Πάρος" in tx and "Νίκος" in tx and "ηλιοβασίλεμα" in tx, f"old saved song gets name + message from the live list: {tx[:60]!r}")
     ctx.close(); b.close()
 print("\nALL PASS" if not fails else f"\nFAILS {len(fails)}")
