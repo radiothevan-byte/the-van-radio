@@ -63,3 +63,48 @@ export function journeyShareUrl(id) {
 export function postcardShareUrl(id) {
   return `${window.location.origin}/postcard/${encodeURIComponent(id)}`;
 }
+export function routeShareUrl(id) {
+  return `${window.location.origin}/route/${encodeURIComponent(id)}`;
+}
+
+// Labels for the share pictures, in the current language (t = the app's translate function).
+export function shareLabels(t) {
+  return {
+    songTitle: t("pc.songTitlePh"), songLabel: t("share.songLabel"), artist: t("pc.artistPh"), listen: t("atlas.listen").replace(/\s*↗\s*$/, ""),
+    kicker: "Pick the Route", greeting: t("share.greeting"), destination: t("route.destinationLabel"), message: t("route.messageLabel"), story: t("share.storyLabel"), from: t("share.fromLabel"),
+  };
+}
+
+// ---- share pictures: rendered once per entry, shared by the card and the player ----
+// The picture is warmed up while a card / player is open, and a share tap that comes before it is ready
+// simply waits for it (instead of falling back to a bare link that would carry none of the entry's details).
+const shareImgCache = new Map();
+let shareImgQueue = Promise.resolve();
+export function getShareImage(kind, entry, labels, render, urgent = false) {
+  const key = [kind, entry.id, entry.photoUrl, entry.story, entry.placeName, entry.songTitle, entry.artist, entry.displayName, labels && labels.kicker, labels && labels.message].join("\u0001");
+  let task = shareImgCache.get(key);
+  if (!task) {
+    task = { run: null, p: null };
+    // each picture is drawn once; run() starts it right away (a share tap), the queue reaches it later otherwise
+    task.run = () => (task.started || (task.started = Promise.resolve().then(() => render(entry, labels)).catch(() => null)));
+    // warm-ups go one at a time: several 1080x1920 canvases at once can exhaust a phone's graphics memory
+    task.p = shareImgQueue.then(() => task.run());
+    shareImgQueue = task.p.then(() => null, () => null);
+    shareImgCache.set(key, task);
+    if (shareImgCache.size > 8) shareImgCache.delete(shareImgCache.keys().next().value);
+    task.p.then((b) => { if (!b && shareImgCache.get(key) === task) shareImgCache.delete(key); });
+  }
+  return urgent ? task.run() : task.p;
+}
+
+// Plain-text version of an entry, for the link fallback (so the message and name are never lost).
+export function entryShareText(entry, intro) {
+  const lines = [];
+  if (entry.placeName) lines.push(`📍 ${entry.placeName}`);
+  const song = [entry.songTitle, entry.artist].filter(Boolean).join(" — ");
+  if (song) lines.push(`🎵 ${song}`);
+  if (entry.story) lines.push(`“${entry.story}”`);
+  if (entry.displayName) lines.push(`— ${entry.displayName}`);
+  if (intro) lines.push("", intro);
+  return lines.join("\n");
+}

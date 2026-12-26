@@ -1,14 +1,14 @@
-// Renders a postcard (photo, place, story, song, signature, stamp) to a PNG so it can be
+// Renders a postcard share picture (title, the user's photo as a taped print, stamp, details, the whole story) to a PNG so it can be
 // shared as a picture (Instagram Stories/Feed, WhatsApp status, etc.) through the native share
 // sheet. Pure canvas — no dependencies. Resolves to a Blob, or null when it cannot be drawn
 // (e.g. the photo host sends no CORS headers); callers then fall back to the plain link share.
 // 9:16 so an Instagram/WhatsApp Story fills the screen with no bars; the card sits in the centre 4:5 band, so a Feed crop keeps it whole.
-const W = 1080, H = 1920, BAND = 1350, BAND_TOP = (H - BAND) / 2;
-const PAPER = "#f3efe6", INK = "#2a2620", BLUE = "#2C86A6";
-const SANS = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-const HEAD = "Poppins, Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+export const W = 1080, H = 1920, BAND = 1350, BAND_TOP = (H - BAND) / 2;
+export const PAPER = "#f3efe6", INK = "#2a2620", BLUE = "#2C86A6";
+export const SANS = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+export const HEAD = "Poppins, Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
-function loadImage(src) {
+export function loadImage(src) {
   return new Promise((resolve) => {
     if (!src) return resolve(null);
     const img = new Image();
@@ -19,7 +19,7 @@ function loadImage(src) {
   });
 }
 
-function rr(ctx, x, y, w, h, r) {
+export function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
@@ -27,7 +27,7 @@ function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function wrap(ctx, text, maxW, maxLines) {
+export function wrap(ctx, text, maxW, maxLines) {
   const words = String(text || "").replace(/\s+/g, " ").trim().split(" ");
   const lines = []; let cur = ""; let cut = false;
   for (let i = 0; i < words.length; i++) {
@@ -46,7 +46,7 @@ function wrap(ctx, text, maxW, maxLines) {
   return lines;
 }
 
-function fit(ctx, text, maxW, size, weight, family, min) {
+export function fit(ctx, text, maxW, size, weight, family, min) {
   let s = size;
   for (;;) {
     ctx.font = `${weight} ${s}px ${family}`;
@@ -58,138 +58,173 @@ function fit(ctx, text, maxW, size, weight, family, min) {
   return t === text ? text : t.trimEnd() + "…";
 }
 
-function drawStamp(ctx, x, y) {
-  const w = 120, h = 148;
-  ctx.save();
-  ctx.translate(x + w / 2, y + h / 2); ctx.rotate(0.05); ctx.translate(-w / 2, -h / 2);
-  ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
-  ctx.fillStyle = "#fffaf0"; ctx.fillRect(0, 0, w, h);
-  ctx.shadowColor = "transparent";
-  ctx.fillStyle = PAPER; // perforation holes
-  for (let i = 0; i <= w; i += 15) { ctx.beginPath(); ctx.arc(i, 0, 5, 0, 7); ctx.arc(i, h, 5, 0, 7); ctx.fill(); }
-  for (let j = 0; j <= h; j += 15) { ctx.beginPath(); ctx.arc(0, j, 5, 0, 7); ctx.arc(w, j, 5, 0, 7); ctx.fill(); }
-  const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#39ACD0"); g.addColorStop(1, BLUE);
-  ctx.fillStyle = g; ctx.fillRect(11, 11, w - 22, h - 22);
-  ctx.strokeStyle = "rgba(255,250,240,.75)"; ctx.lineWidth = 2; ctx.strokeRect(17, 17, w - 34, h - 34);
-  // the brand van (same outline as the Home tab icon), 24x24 viewBox scaled up
-  ctx.save();
-  ctx.translate(w / 2 - 33, 34); ctx.scale(66 / 24, 66 / 24);
-  ctx.strokeStyle = "#fffaf0"; ctx.lineWidth = 1.7; ctx.lineCap = "round"; ctx.lineJoin = "round";
-  for (const d of ["M6 4.2h9.5", "M7.8 4.2v1.8M13.7 4.2v1.8", "M3 17.4V8.6A2.6 2.6 0 0 1 5.6 6h9.5a2.6 2.6 0 0 1 2.1 1.1l2.7 3.7a2.6 2.6 0 0 1 .5 1.5v5.1", "M3 17.4h1.6M8.6 17.4h6.8M19.4 17.4h1.5", "M3 12.2h16.9M9.9 6v6.2M14.7 6v6.2"]) ctx.stroke(new Path2D(d));
-  for (const cx of [6.6, 17.4]) { ctx.beginPath(); ctx.arc(cx, 17.4, 2, 0, 7); ctx.stroke(); }
-  ctx.restore();
-  ctx.fillStyle = "#fffaf0"; ctx.font = `800 17px ${HEAD}`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "2px";
-  ctx.fillText("THE VAN", w / 2 + 1, h - 34);
-  ctx.restore();
-  // postmark
-  ctx.save();
-  ctx.translate(x - 62, y + 76); ctx.rotate(-0.17);
-  ctx.strokeStyle = "rgba(42,38,32,.42)"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
-  ctx.beginPath(); ctx.arc(60, 56, 46, 0, 7); ctx.stroke();
-  ctx.setLineDash([6, 8]); ctx.beginPath(); ctx.arc(60, 56, 32, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-  for (const dy of [26, 56, 86]) { ctx.beginPath(); ctx.moveTo(112, dy); ctx.quadraticCurveTo(124, dy - 9, 136, dy); ctx.quadraticCurveTo(148, dy + 9, 160, dy); ctx.quadraticCurveTo(172, dy - 9, 184, dy); ctx.stroke(); }
+import { seeded, rrPath, perforatedPath, agedPaper, airmailTile, drawPinIcon, drawNoteIcon, drawPersonIcon, capsGr, setLS, brushStroke, probe } from "./shareart.js";
+
+const NAVY = "#1b2e4b", RED = "#b0302a", TAPE = "rgba(214,190,140,.88)";
+const MAXH = H - 64; // tallest picture we draw (the card grows with the story, never cuts it)
+
+function tapePiece(ctx, x, y, angle, w = 120, h = 40) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+  ctx.fillStyle = TAPE; ctx.shadowColor = "rgba(0,0,0,.25)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+  ctx.beginPath(); ctx.moveTo(-w / 2, -h / 2); for (let i = 1; i <= 4; i++) ctx.lineTo(-w / 2 + (i % 2 ? 4 : 0), -h / 2 + (h * i) / 4);
+  ctx.lineTo(w / 2, h / 2); for (let i = 3; i >= 0; i--) ctx.lineTo(w / 2 - (i % 2 ? 4 : 0), h / 2 - (h * i) / 4); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
 
-export async function renderPostcardImage(entry, labels) {
+function postmarkWaves(ctx, x, y) {
+  ctx.save(); ctx.strokeStyle = "rgba(27,46,75,.55)"; ctx.lineWidth = 3; ctx.lineCap = "round";
+  for (let k = 0; k < 4; k++) { const yy = y + k * 17; ctx.beginPath(); ctx.moveTo(x, yy); for (let i = 0; i < 4; i++) ctx.quadraticCurveTo(x + i * 36 + 9, yy - 9, x + i * 36 + 18, yy), ctx.quadraticCurveTo(x + i * 36 + 27, yy + 9, x + i * 36 + 36, yy); ctx.stroke(); }
+  ctx.restore();
+}
+function postmarkRound(ctx, cx, cy, r, mountain) {
+  ctx.save(); ctx.strokeStyle = "rgba(27,46,75,.5)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(cx, cy, r - 10, 0, 7); ctx.stroke();
+  if (mountain) { ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(cx - r * 0.55, cy + r * 0.32); ctx.lineTo(cx - r * 0.12, cy - r * 0.28); ctx.lineTo(cx + r * 0.1, cy + r * 0.02); ctx.lineTo(cx + r * 0.3, cy - r * 0.18); ctx.lineTo(cx + r * 0.58, cy + r * 0.32); ctx.stroke(); }
+  else { for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(cx - r * 0.6, cy + k * 14 - 6); for (let i = 0; i < 3; i++) ctx.quadraticCurveTo(cx - r * 0.6 + i * 26 + 7, cy + k * 14 - 14, cx - r * 0.6 + i * 26 + 13, cy + k * 14 - 6), ctx.quadraticCurveTo(cx - r * 0.6 + i * 26 + 20, cy + k * 14 + 2, cx - r * 0.6 + i * 26 + 26, cy + k * 14 - 6); ctx.stroke(); } }
+  ctx.restore();
+}
+
+export async function renderPostcardImage(entry, labels, _try = 0) {
   try {
     if (typeof document === "undefined") return null;
     if (document.fonts && document.fonts.load) {
-      try { await Promise.all([document.fonts.load(`700 40px Poppins`), document.fonts.load(`500 34px Inter`), document.fonts.load(`700 34px Inter`)]); } catch (e) { /* system fonts */ }
+      try { await Promise.all([document.fonts.load(`700 40px Poppins`), document.fonts.load(`800 40px Poppins`), document.fonts.load(`600 34px Inter`), document.fonts.load(`italic 600 34px Inter`)]); } catch (e) { /* system fonts */ }
     }
     const hasPhoto = !!entry.photoUrl;
-    const img = hasPhoto ? await loadImage(entry.photoUrl) : null;
-    if (hasPhoto && !img) return null; // photo not drawable (no CORS) -> caller falls back to the link
+    const [photo, title, vanImg] = await Promise.all([hasPhoto ? loadImage(entry.photoUrl) : null, loadImage("/share-art/postcards-title.png"), loadImage("/share-art/van-stamp.jpg")]);
+    if (hasPhoto && !photo) return null; // photo not drawable (no CORS) -> caller falls back to the link
+    const measure = document.createElement("canvas").getContext("2d");
+    if (!measure) return null;
+
+    // ---------------- layout (card coordinates; the card is CW wide) ----------------
+    const CW = W - 112, PADX = 58, STRIPE = 30;
+    const INFO_W_SPLIT = 330; // width of the details column next to the photo
+    const rows = [];
+    if (entry.placeName) rows.push({ key: "dest", icon: "pin", label: labels.destination, value: String(entry.placeName), lines: 3 });
+    if (entry.songTitle) rows.push({ key: "song", icon: "note", label: labels.songLabel, value: String(entry.songTitle), lines: 2 });
+    if (entry.artist) rows.push({ key: "artist", icon: "person", label: labels.artist, value: String(entry.artist), lines: 2 });
+    const RL = 38; // value line height
+    const infoW = hasPhoto ? INFO_W_SPLIT : CW - PADX * 2;
+    measure.font = `600 31px ${SANS}`;
+    for (const r of rows) r.wrapped = wrap(measure, r.value, infoW - 56, r.lines);
+    const rowH = (r) => 20 + 26 + r.wrapped.length * RL + 26;
+    const infoH = rows.reduce((a, r) => a + rowH(r), 0);
+
+    // photo print
+    let fw = 0, fh = 0, pw = 0, ph = 0; const B = 20;
+    if (photo) {
+      const sc = Math.min(400 / photo.naturalWidth, 400 / photo.naturalHeight);
+      pw = Math.round(photo.naturalWidth * sc); ph = Math.round(photo.naturalHeight * sc); fw = pw + B * 2; fh = ph + B * 2 + 16;
+    }
+    const TOPH = 300; // title banner + stamp area
+    const midH = Math.max(hasPhoto ? fh + 50 : 0, infoH + 10, rows.length ? 120 : 0);
+
+    // story: shrink the type until the whole text fits the tallest picture
+    const story = String(entry.story || "").trim();
+    const QX = PADX + 62, QW = CW - QX - PADX;
+    let sf = 35, lines = [], LH = 0;
+    const storyBlock = () => {
+      if (!story) return 0;
+      measure.font = `italic 600 ${sf}px ${SANS}`; lines = wrap(measure, story, QW, 999); LH = Math.round(sf * 1.46);
+      return 120 + lines.length * LH + (entry.displayName ? 84 : 30);
+    };
+    let sh = storyBlock();
+    const storyTop = TOPH + 40 + midH + 24, fixedH = storyTop + 60;
+    while (story && fixedH + sh > MAXH && sf > 22) { sf -= 1; sh = storyBlock(); }
+    const CH = Math.max(1040, fixedH + sh);
+
+    // ---------------- canvas ----------------
     const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-
-    // backdrop + paper card
-    ctx.fillStyle = BLUE; ctx.fillRect(0, 0, W, H); // brand blue, one flat colour
-    ctx.translate(0, BAND_TOP); // everything below was laid out for a 1080x1350 band
-    const CX = 56, CY = 52, CW = W - 112, CH = 1176, PAD = 40, IX = CX + PAD, IW = CW - PAD * 2;
-    ctx.save(); ctx.shadowColor = "rgba(0,30,45,.38)"; ctx.shadowBlur = 36; ctx.shadowOffsetY = 10;
-    ctx.fillStyle = PAPER; rr(ctx, CX, CY, CW, CH, 26); ctx.fill(); ctx.restore();
-
-    // ---- measure the text first so the photo takes whatever height is left ----
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }); if (!ctx) return null; // software canvas: no GPU-memory drops
     ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
-    const place = entry.placeName ? fit(ctx, String(entry.placeName), 640, 54, 700, HEAD, 36) : "";
-    const placeFont = ctx.font;
-    const hasSong = !!(entry.songTitle || entry.artist);
-    const SF = img ? 33 : 40, LH = img ? 46 : 58; // no photo -> bigger text fills the card
-    ctx.font = `500 ${SF}px ${SANS}`;
-    const storyLines = entry.story ? wrap(ctx, entry.story, 640, hasSong ? 4 : (img ? 6 : 11)) : [];
-    const fields = [];
-    if (entry.songTitle) fields.push([`♪ ${labels.songTitle}`, entry.songTitle]);
-    if (entry.artist) fields.push([labels.artist, entry.artist]);
-    const songH = hasSong ? 34 + fields.length * 84 + (entry.musicUrl ? 78 : 0) - (fields.length ? 14 : 0) : 0;
-    const textBlockH = (place ? 78 : 0) + storyLines.length * LH + (storyLines.length ? 34 : 0) + songH + (hasSong ? 22 : 0) + (entry.displayName ? 56 : 0);
-    const photoTop = CY + PAD;
-    const photoH = Math.max(280, Math.min(640, CH - PAD * 2 - 34 - textBlockH));
+    const bg = ctx.createRadialGradient(W / 2, H / 2, 200, W / 2, H / 2, 1250); bg.addColorStop(0, "#3a5a82"); bg.addColorStop(1, "#1a2e49");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const rn = seeded(5); for (let i = 0; i < 5000; i++) { ctx.fillStyle = rn() > 0.5 ? "rgba(255,255,255,.035)" : "rgba(0,0,0,.05)"; ctx.fillRect(rn() * W, rn() * H, 2, 2); }
 
-    // ---- photo (the whole photo, never cropped) ----
-    if (img) {
-      ctx.fillStyle = "#e4ded1"; rr(ctx, IX, photoTop, IW, photoH, 8); ctx.fill();
-      const s = Math.min(IW / img.naturalWidth, photoH / img.naturalHeight);
-      const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
-      ctx.save(); rr(ctx, IX, photoTop, IW, photoH, 8); ctx.clip();
-      ctx.drawImage(img, IX + (IW - dw) / 2, photoTop + (photoH - dh) / 2, dw, dh); ctx.restore();
+    const CX = 56, CY = Math.max(32, Math.round((H - CH) / 2));
+    ctx.save(); ctx.translate(CX, CY);
+
+    // card: aged paper + airmail stripe border
+    ctx.save(); ctx.shadowColor = "rgba(0,10,30,.55)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 16; ctx.fillStyle = "#e9d6ac"; rr(ctx, 0, 0, CW, CH, 44); ctx.fill(); ctx.restore();
+    ctx.save(); const card = new Path2D(); rrPath(card, 0, 0, CW, CH, 44); ctx.clip(card);
+    agedPaper(ctx, 0, 0, CW, CH, 21);
+    const stripes = new Path2D(); rrPath(stripes, 0, 0, CW, CH, 44); rrPath(stripes, STRIPE, STRIPE, CW - STRIPE * 2, CH - STRIPE * 2, 22);
+    ctx.fillStyle = ctx.createPattern(airmailTile(), "repeat"); ctx.fill(stripes, "evenodd");
+    ctx.strokeStyle = "rgba(90,60,25,.35)"; ctx.lineWidth = 2; const inner = new Path2D(); rrPath(inner, STRIPE, STRIPE, CW - STRIPE * 2, CH - STRIPE * 2, 22); ctx.stroke(inner);
+    ctx.restore();
+
+    // --- title banner (stamp-like label) with the lettering from the brand art ---
+    const bx = 62, by = 60, bw = 482, bh = 230;
+    ctx.save(); ctx.translate(bx + bw / 2, by + bh / 2); ctx.rotate(-0.012); ctx.translate(-bw / 2, -bh / 2);
+    ctx.save(); ctx.shadowColor = "rgba(60,35,10,.35)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4; ctx.fillStyle = "#f0dfb8"; ctx.fill(perforatedPath(0, 0, bw, bh, 7, 19), "evenodd"); ctx.restore();
+    ctx.strokeStyle = "rgba(176,48,42,.55)"; ctx.lineWidth = 2.5; ctx.strokeRect(16, 16, bw - 32, bh - 32);
+    if (title) { const tw = bw - 62, th = tw * title.naturalHeight / title.naturalWidth; ctx.drawImage(title, 31, (bh - th) / 2 + 2, tw, th); }
+    else { ctx.fillStyle = NAVY; ctx.font = `800 52px ${HEAD}`; ctx.fillText("Postcards", 40, 100); ctx.fillText("from the Road", 40, 160); }
+    ctx.restore();
+
+    // --- postmarks + stamp with the van ---
+    postmarkWaves(ctx, 556, 112); postmarkRound(ctx, 640, 210, 56, true);
+    const sx = CW - STRIPE - 26 - 200, sy = 52, sw = 200, shh = 232;
+    ctx.save(); ctx.translate(sx + sw / 2, sy + shh / 2); ctx.rotate(0.04); ctx.translate(-sw / 2, -shh / 2);
+    ctx.save(); ctx.shadowColor = "rgba(60,35,10,.4)"; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5; ctx.fillStyle = "#f7ecd0"; ctx.fill(perforatedPath(0, 0, sw, shh, 7, 20), "evenodd"); ctx.restore();
+    const pxm = 18, pyt = 18, pwd = sw - pxm * 2, pht = shh - pyt * 2;
+    if (vanImg) { const sc = Math.max(pwd / vanImg.naturalWidth, pht / vanImg.naturalHeight); const dw = vanImg.naturalWidth * sc, dh = vanImg.naturalHeight * sc; ctx.save(); ctx.beginPath(); ctx.rect(pxm, pyt, pwd, pht); ctx.clip(); ctx.drawImage(vanImg, pxm + (pwd - dw) / 2, pyt + (pht - dh) / 2, dw, dh); ctx.restore(); }
+    else { ctx.fillStyle = "#2C86A6"; ctx.fillRect(pxm, pyt, pwd, pht); }
+    ctx.strokeStyle = "rgba(255,250,235,.8)"; ctx.lineWidth = 2; ctx.strokeRect(pxm + 5, pyt + 5, pwd - 10, pht - 10);
+    ctx.restore();
+
+    // --- photo print + details ---
+    const my = TOPH + 40;
+    if (photo) {
+      const pcx = PADX + 236, pcy = my + fh / 2 + 4;
+      ctx.save(); ctx.translate(pcx, pcy); ctx.rotate(-0.055); ctx.translate(-fw / 2, -fh / 2);
+      ctx.save(); ctx.shadowColor = "rgba(40,25,5,.45)"; ctx.shadowBlur = 20; ctx.shadowOffsetY = 9; ctx.fillStyle = "#f6efdc"; rr(ctx, 0, 0, fw, fh, 5); ctx.fill(); ctx.restore();
+      ctx.fillStyle = "#d9d2c0"; ctx.fillRect(B, B, pw, ph); ctx.drawImage(photo, B, B, pw, ph);
+      ctx.strokeStyle = "rgba(90,60,25,.25)"; ctx.lineWidth = 2; ctx.strokeRect(B, B, pw, ph);
+      tapePiece(ctx, 20, 8, -0.7, 130, 42); tapePiece(ctx, fw - 16, fh - 6, -0.7, 130, 42);
+      ctx.restore();
     }
-    const shift = img ? 0 : Math.max(0, Math.round((CH - PAD * 2 - Math.max(textBlockH, 200) - 120) / 2)); // no photo: centre the text on the card
-    let y = (img ? photoTop + photoH : photoTop + 24 + shift) + 16;
-    if (img) { ctx.strokeStyle = "rgba(42,38,32,.28)"; ctx.lineWidth = 3; ctx.setLineDash([14, 10]); ctx.beginPath(); ctx.moveTo(IX, y); ctx.lineTo(IX + IW, y); ctx.stroke(); ctx.setLineDash([]); }
-    y += 16;
-
-    const stampTop = y + 6, stampBottom = stampTop + 160;
-    drawStamp(ctx, IX + IW - 124, stampTop);
-
-    // ---- place + story ----
-    if (place) { y += 56; ctx.fillStyle = INK; ctx.font = placeFont; ctx.fillText(place, IX, y); y += 22; }
-    if (storyLines.length) {
-      ctx.fillStyle = "#3d372e"; ctx.font = `500 ${SF}px ${SANS}`;
-      for (const ln of storyLines) { y += LH; ctx.fillText(ln, IX, y); }
-      y += 34;
+    if (rows.length) {
+      const ix = hasPhoto ? CW - STRIPE - 34 - INFO_W_SPLIT : PADX;
+      if (hasPhoto) { ctx.strokeStyle = "rgba(27,46,75,.55)"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(ix - 28, my + 6); ctx.lineTo(ix - 28, my + Math.max(infoH, fh) - 6); ctx.stroke(); }
+      let y = my;
+      rows.forEach((r, i) => {
+        const iy = y + 20 + 22;
+        if (r.icon === "pin") drawPinIcon(ctx, ix + 14, iy - 10, 12, RED, "#f3e6c8"); else if (r.icon === "note") drawNoteIcon(ctx, ix, iy - 28, 30, RED); else drawPersonIcon(ctx, ix + 1, iy - 28, 28, RED);
+        ctx.fillStyle = NAVY; ctx.font = `700 19px ${SANS}`; setLS(ctx, "2.4px"); ctx.fillText(capsGr(r.label), ix + 48, iy - 6); setLS(ctx, "0px");
+        ctx.font = `600 31px ${SANS}`; let vy = iy + 34;
+        for (const ln of r.wrapped) { ctx.fillText(ln, ix + 48, vy); vy += RL; }
+        y += rowH(r);
+        if (i < rows.length - 1) { ctx.save(); ctx.strokeStyle = "rgba(27,46,75,.5)"; ctx.lineWidth = 2; ctx.setLineDash([3, 9]); ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(ix, y - 6); ctx.lineTo(ix + infoW, y - 6); ctx.stroke(); ctx.restore(); }
+      });
     }
-    y = Math.max(y, 0);
 
-    // ---- song block ----
-    if (hasSong) {
-      const bh = songH; const by = y;
-      ctx.fillStyle = "rgba(42,38,32,.07)"; rr(ctx, IX, by, IW, bh, 14); ctx.fill();
-      ctx.fillStyle = BLUE; ctx.fillRect(IX, by, 7, bh);
-      let fy = by + 22;
-      for (const [lab, val] of fields) {
-        ctx.fillStyle = "rgba(42,38,32,.62)"; ctx.font = `700 21px ${SANS}`;
-        if ("letterSpacing" in ctx) ctx.letterSpacing = "1.5px";
-        ctx.fillText(String(lab).normalize("NFD").replace(/[\u0300-\u0344]/g, "").toUpperCase(), IX + 30, fy + 18);
-        if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
-        ctx.fillStyle = INK;
-        const v = fit(ctx, String(val), IW - 60, 36, 700, SANS, 24);
-        ctx.fillText(v, IX + 30, fy + 56); fy += 84;
+    // --- the whole story ---
+    if (story) {
+      let y = storyTop;
+      ctx.fillStyle = NAVY; ctx.font = `800 36px ${HEAD}`; setLS(ctx, "3px"); ctx.fillText(capsGr(labels.story), PADX, y + 38); setLS(ctx, "0px");
+      const hw = measure.measureText ? (() => { measure.font = `800 36px ${HEAD}`; if ("letterSpacing" in measure) measure.letterSpacing = "3px"; const v = measure.measureText(capsGr(labels.story)).width; if ("letterSpacing" in measure) measure.letterSpacing = "0px"; return v; })() : 300;
+      brushStroke(ctx, PADX - 6, PADX + hw + 10, y + 58, 9, RED, 6);
+      ctx.fillStyle = NAVY; ctx.font = `800 96px ${HEAD}`; ctx.fillText("“", PADX - 4, y + 160);
+      ctx.font = `italic 600 ${sf}px ${SANS}`; let ty = y + 96;
+      for (const ln of lines) { ty += LH; ctx.fillText(ln, QX, ty); }
+      if (entry.displayName) {
+        ctx.textAlign = "right"; ctx.font = `italic 700 36px ${SANS}`; const nm = fit(ctx, `— ${entry.displayName}`, CW - PADX * 2 - 40, 36, 700, SANS, 22);
+        ctx.fillText(nm, CW - PADX - 6, ty + 62); const nw = ctx.measureText(nm).width; ctx.textAlign = "left";
+        brushStroke(ctx, CW - PADX - 6 - nw - 10, CW - PADX, ty + 76, 6, RED, 5);
       }
-      if (entry.musicUrl) {
-        const ly = by + bh - 62;
-        ctx.strokeStyle = "rgba(42,38,32,.12)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(IX + 30, ly - 8); ctx.lineTo(IX + IW - 24, ly - 8); ctx.stroke();
-        ctx.fillStyle = BLUE; ctx.beginPath(); ctx.arc(IX + 54, ly + 28, 24, 0, 7); ctx.fill();
-        ctx.fillStyle = PAPER; ctx.beginPath(); ctx.moveTo(IX + 46, ly + 15); ctx.lineTo(IX + 46, ly + 41); ctx.lineTo(IX + 67, ly + 28); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = BLUE; ctx.font = `700 30px ${SANS}`; ctx.fillText(fit(ctx, labels.listen, IW - 130, 30, 700, SANS, 22), IX + 94, ly + 39);
-      }
-      y = by + bh + 22;
     }
-    if (entry.displayName) {
-      y = Math.max(y, stampBottom); // never under the stamp/postmark
-      ctx.fillStyle = BLUE; ctx.font = `italic 500 34px ${SANS}`; ctx.textAlign = "right";
-      ctx.fillText(fit(ctx, `— ${entry.displayName}`, IW, 34, 500, SANS, 22), IX + IW, y + 36); ctx.textAlign = "left";
+    // the story is the last heavy part: prove its first line is really there, otherwise draw again
+    if (story) {
+      const pi = probe(ctx, QX, storyTop + 96 + LH - sf, 170, sf);
+      if (pi && pi.dark < 15) { canvas.width = 0; return _try < 2 ? renderPostcardImage(entry, labels, _try + 1) : null; }
     }
+    ctx.restore();
 
-    // ---- footer: discreet brand line under the card ----
-    ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,.82)"; ctx.font = `600 28px ${SANS}`;
-    if ("letterSpacing" in ctx) ctx.letterSpacing = "2px";
-    ctx.fillText("The Van Web App", W / 2, 1298);
-    if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+    // brand line under the card when there is room
+    if (CY + CH + 58 < H) { ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.font = `600 26px ${SANS}`; setLS(ctx, "2px"); ctx.fillText("The Van Web App", W / 2, CY + CH + 52); setLS(ctx, "0px"); }
 
-    return await new Promise((resolve) => { try { canvas.toBlob((b) => resolve(b || null), "image/png"); } catch (e) { resolve(null); } });
+    return await new Promise((resolve) => { try { canvas.toBlob((b) => { canvas.width = 0; resolve(b || null); }, "image/png"); } catch (e) { resolve(null); } });
   } catch (e) {
     return null; // tainted canvas / any drawing error -> link share fallback
   }

@@ -9,7 +9,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLang } from "./i18n.jsx";
-import { shareLink } from "./share.js";
+import { shareLink, shareImage, canShareImages, routeShareUrl, postcardShareUrl, shareLabels, getShareImage, entryShareText } from "./share.js";
+import { renderRouteImage } from "./routeimage.js";
+import { renderPostcardImage } from "./postcardimage.js";
 
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 
@@ -152,14 +154,42 @@ export function SongPlayerSheet({ song, parsed, saved, onSave, onClose, onEvent,
 
   // Shares the song's own link (YouTube / Spotify) so the friend can press play right away;
   // the text mentions The Van. Without a native share sheet the link is copied instead.
+  // Songs that belong to a Van Atlas entry (Pick the Route / postcard) share that entry: the picture with
+  // every detail, and the link back into the app (not the YouTube link). Pre-rendered so the tap can hand
+  // it straight to the native share sheet.
+  const sh = song.share || null;
+  const [imgBlob, setImgBlob] = useState(null);
+  const imgOk = !!sh && canShareImages();
+  useEffect(() => {
+    if (!imgOk) return undefined;
+    let alive = true; setImgBlob(null);
+    const labels = shareLabels(t);
+    getShareImage(sh.kind, sh.entry, labels, sh.kind === "route" ? renderRouteImage : renderPostcardImage).then((b) => { if (alive) setImgBlob(b); });
+    return () => { alive = false; };
+  }, [imgOk, sh && sh.kind, sh && sh.id, t]); // eslint-disable-line react-hooks/exhaustive-deps
   async function handleShare() {
     const name = [song.title, song.artist].filter(Boolean).join(" — ");
-    const r = await shareLink({
-      title: name || "Song of the Day",
-      text: `🎵 ${name}\n${t("content.song.shareText")}`,
-      url: link,
-    });
-    if ((r === "shared" || r === "copied") && onEvent) onEvent("share", { type: "song", method: r });
+    let r;
+    if (sh) {
+      const isRoute = sh.kind === "route";
+      const url = isRoute ? routeShareUrl(sh.id) : postcardShareUrl(sh.id);
+      const text = t(isRoute ? "share.routeText" : "share.postcardText");
+      const title = sh.entry.placeName ? `${sh.entry.placeName} — The Van` : "The Van";
+      const blob = imgOk ? (imgBlob || await getShareImage(sh.kind, sh.entry, shareLabels(t), isRoute ? renderRouteImage : renderPostcardImage, true)) : null;
+      if (blob) {
+        const ri = await shareImage({ blob, filename: isRoute ? "the-van-route.png" : "the-van-postcard.png", title, text, url });
+        if (ri === "shared") { if (onEvent) onEvent("share", { type: sh.kind, method: "image" }); return; }
+        if (ri === "cancelled") return;
+      }
+      r = await shareLink({ title, text: entryShareText({ ...sh.entry, songTitle: sh.entry.songTitle || song.title, artist: sh.entry.artist || song.artist }, text), url });
+    } else {
+      r = await shareLink({
+        title: name || "Song of the Day",
+        text: `🎵 ${name}\n${t(trackPlay ? "content.song.shareText" : "content.song.shareTextGeneric")}`,
+        url: link,
+      });
+    }
+    if ((r === "shared" || r === "copied") && onEvent) onEvent("share", { type: sh ? sh.kind : "song", method: r });
     if (r === "copied") {
       setShareCopied(true);
       if (shareTimer.current) clearTimeout(shareTimer.current);
@@ -328,6 +358,14 @@ export function SongPlayerSheet({ song, parsed, saved, onSave, onClose, onEvent,
             <ShareIcon />
           </button>
         </div>
+        {song.info && (song.info.destination || song.info.name || song.info.message) && (
+          <section className="sp-route" aria-label={t("content.song.routeInfo")}>
+            <div className="sp-route-kicker">{t("content.song.routeInfo")}</div>
+            {song.info.destination && <div className="sp-route-dest"><span aria-hidden="true">📍</span> {song.info.destination}</div>}
+            {song.info.message && <blockquote className="sp-route-msg">{song.info.message}</blockquote>}
+            {song.info.name && <div className="sp-route-name">— {song.info.name}</div>}
+          </section>
+        )}
         <a className="sp-open" href={link} target="_blank" rel="noopener noreferrer">
           {parsed.kind === "spotify" ? t("content.song.openSpotify") : t("content.song.openYoutube")} <span aria-hidden="true">↗</span>
         </a>
@@ -433,6 +471,11 @@ export const SONGPLAYER_CSS = `
 .sp-share { border-color: rgba(255,255,255,0.28); }
 .sp-save, .sp-share { width: 46px; height: 46px; padding: 0; gap: 0; }
 .sp-copied { align-self: center; font-size: 12.5px; color: rgba(255,255,255,0.72); }
+.sp-route { margin: 18px 0 0; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,0.07); border-left: 3px solid #ffd23f; text-align: left; }
+.sp-route-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.55); }
+.sp-route-dest { margin-top: 6px; font-family: 'Poppins', sans-serif; font-size: 16px; font-weight: 700; line-height: 1.3; color: #fff; overflow-wrap: anywhere; }
+.sp-route-msg { margin: 8px 0 0; padding: 0; font-size: 14px; font-style: italic; line-height: 1.5; color: rgba(255,255,255,0.88); overflow-wrap: anywhere; white-space: pre-line; }
+.sp-route-name { margin-top: 8px; font-size: 13.5px; font-weight: 600; color: #ffd23f; text-align: right; overflow-wrap: anywhere; }
 .sp-open { margin-top: 14px; font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,0.6); text-decoration: none; }
 .sp-identity { margin: 20px 0 0; padding: 16px 2px 0; border-top: 1px solid rgba(255,255,255,0.12); text-align: left; }
 .sp-identity-h { margin: 0 0 12px; font-family: 'Inter', -apple-system, sans-serif; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--accent, #2ed0f2); text-align: center; }

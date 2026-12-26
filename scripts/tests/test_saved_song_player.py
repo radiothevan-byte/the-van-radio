@@ -65,7 +65,7 @@ with sync_playwright() as p:
     check(len(saved)==1 and saved[0]["id"]=="route-r1" and saved[0]["musicUrl"]==YT,"Atlas route: heart saves the song to My Van: %s"%saved)
     check(pg.locator(".sp-heart").get_attribute("fill")=="currentColor" and pg.locator(".sp-sheet").count()==1,"heart FILLED, player stays open")
     pg.locator(".sp-close").click(); pg.wait_for_timeout(250)
-    check("My Van" in first.locator(".atlas-entry-save").get_attribute("aria-label") and "atlas-entry-saved" in first.locator(".atlas-entry-save").get_attribute("class"),"the card's own button shows it is saved")
+    check("My Van" in first.locator(".atlas-entry-save[aria-pressed]").get_attribute("aria-label") and "atlas-entry-saved" in first.locator(".atlas-entry-save[aria-pressed]").get_attribute("class"),"the card's own button shows it is saved")
     # non-playable route link stays external
     sec=cards.filter(has_text="Άλλο").first
     check(sec.locator("a.atlas-entry-link").get_attribute("href")=="https://example.com/song","Atlas route with a non-YouTube link: still an external link")
