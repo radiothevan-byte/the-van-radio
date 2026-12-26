@@ -1,4 +1,4 @@
-// Share pages: /journey/:id and /postcard/:id (rewritten here by vercel.json).
+// Share pages: /journey/:id, /postcard/:id and /route/:id (rewritten here by vercel.json).
 //
 // Returns the normal app shell (dist/index.html) with Open Graph / Twitter meta
 // injected into the initial HTML, so link previews (WhatsApp, Facebook, Viber,
@@ -15,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const SHEET_ID = "1LQYCy84OWmOSnC4BHEFONB2Bw5vcCUz3c-3usU_ZXmQ";
+const ROUTES_CSV = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent("Route Submissions")}`;
 const JOURNEYS_CSV = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Journey`;
 const WEBHOOK = "https://script.google.com/macros/s/AKfycbzKzq7vKbWAw6PwmGoPenTpv194K_64CfcY3Gd5KcGDduu6H8z1FNmgt6z11aCMlghujg/exec";
 const SITE = "The Van — Radio On Wheels";
@@ -103,6 +104,33 @@ export async function postcardMeta(id, origin) {
   };
 }
 
+// "Pick the Route" entries come from the same public Route Submissions CSV the app's map already reads
+// (an open community map), so nothing private is exposed here. Unknown id -> generic preview.
+export async function routeMeta(id, origin) {
+  const res = await timedFetch(ROUTES_CSV);
+  if (!res.ok) return null;
+  const rows = parseCSV(await res.text());
+  if (!rows.length) return null;
+  const header = rows[0].map((h) => h.trim().toLowerCase());
+  const col = (n) => header.indexOf(n);
+  const iId = col("submission id"), iD = col("destination"), iS = col("song title"), iA = col("artist"), iM = col("user message");
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    if ((row[iId] || "").trim() !== String(id)) continue;
+    const dest = (row[iD] || "").trim();
+    if (!dest) return null;
+    const song = [(row[iS] || "").trim(), (row[iA] || "").trim()].filter(Boolean).join(" — ");
+    const msg = clip(row[iM], 160);
+    return {
+      title: `${dest} · Pick the Route · ${SITE}`,
+      description: [song && `🎵 ${song}`, msg].filter(Boolean).join(" · ") || DEFAULT_DESC,
+      image: `${origin}/og-default.png`,
+      type: "article",
+    };
+  }
+  return null;
+}
+
 export function metaTags(meta, url, origin) {
   const m = meta || { title: SITE, description: DEFAULT_DESC, image: `${origin}/og-default.png`, type: "website" };
   const e = esc;
@@ -155,6 +183,7 @@ export default async function handler(req, res) {
   try {
     if (type === "journey" && /^\d{1,5}$/.test(id)) { valid = true; meta = await journeyMeta(id, origin); }
     else if (type === "postcard" && /^[\w.:-]{1,100}$/.test(id)) { valid = true; meta = await postcardMeta(id, origin); }
+    else if (type === "route" && /^[\w.:-]{1,100}$/.test(id)) { valid = true; meta = await routeMeta(id, origin); }
   } catch (e) { meta = null; }
 
   // Only a real, publishable item gets its own canonical URL; anything else points at the home page.
@@ -168,7 +197,7 @@ export default async function handler(req, res) {
   } else {
     // Last resort (shell unreadable): crawlers still get the meta; people are sent to the
     // app, which understands ?j=<id> / ?p=<id> as well as the pretty paths.
-    const q = type === "journey" ? `?j=${encodeURIComponent(id)}` : type === "postcard" ? `?p=${encodeURIComponent(id)}` : "";
+    const q = type === "journey" ? `?j=${encodeURIComponent(id)}` : type === "postcard" ? `?p=${encodeURIComponent(id)}` : type === "route" ? `?r=${encodeURIComponent(id)}` : "";
     html = `<!doctype html><html lang="el"><head><meta charset="utf-8" />${tags}</head><body><script>location.replace(${JSON.stringify("/" + q)});</script><noscript><a href="/">${esc(SITE)}</a></noscript></body></html>`;
   }
 

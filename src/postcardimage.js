@@ -3,12 +3,12 @@
 // sheet. Pure canvas — no dependencies. Resolves to a Blob, or null when it cannot be drawn
 // (e.g. the photo host sends no CORS headers); callers then fall back to the plain link share.
 // 9:16 so an Instagram/WhatsApp Story fills the screen with no bars; the card sits in the centre 4:5 band, so a Feed crop keeps it whole.
-const W = 1080, H = 1920, BAND = 1350, BAND_TOP = (H - BAND) / 2;
-const PAPER = "#f3efe6", INK = "#2a2620", BLUE = "#2C86A6";
-const SANS = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-const HEAD = "Poppins, Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+export const W = 1080, H = 1920, BAND = 1350, BAND_TOP = (H - BAND) / 2;
+export const PAPER = "#f3efe6", INK = "#2a2620", BLUE = "#2C86A6";
+export const SANS = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+export const HEAD = "Poppins, Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
-function loadImage(src) {
+export function loadImage(src) {
   return new Promise((resolve) => {
     if (!src) return resolve(null);
     const img = new Image();
@@ -19,7 +19,7 @@ function loadImage(src) {
   });
 }
 
-function rr(ctx, x, y, w, h, r) {
+export function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
@@ -27,7 +27,7 @@ function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function wrap(ctx, text, maxW, maxLines) {
+export function wrap(ctx, text, maxW, maxLines) {
   const words = String(text || "").replace(/\s+/g, " ").trim().split(" ");
   const lines = []; let cur = ""; let cut = false;
   for (let i = 0; i < words.length; i++) {
@@ -46,7 +46,7 @@ function wrap(ctx, text, maxW, maxLines) {
   return lines;
 }
 
-function fit(ctx, text, maxW, size, weight, family, min) {
+export function fit(ctx, text, maxW, size, weight, family, min) {
   let s = size;
   for (;;) {
     ctx.font = `${weight} ${s}px ${family}`;
@@ -58,7 +58,7 @@ function fit(ctx, text, maxW, size, weight, family, min) {
   return t === text ? text : t.trimEnd() + "…";
 }
 
-function drawStamp(ctx, x, y) {
+export function drawStamp(ctx, x, y) {
   const w = 120, h = 148;
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2); ctx.rotate(0.05); ctx.translate(-w / 2, -h / 2);

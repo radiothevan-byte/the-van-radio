@@ -15,8 +15,9 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { LangProvider, LangToggle, useLang, DICT, placeLabel } from "./i18n.jsx";
 import { ROADBOOK_EN } from "./i18n-screens.js";
-import { shareLink, shareImage, canShareImages, journeyShareUrl, postcardShareUrl } from "./share.js";
+import { shareLink, shareImage, canShareImages, journeyShareUrl, postcardShareUrl, routeShareUrl } from "./share.js";
 import { renderPostcardImage } from "./postcardimage.js";
+import { renderRouteImage } from "./routeimage.js";
 import AtlasSheet from "./atlassheet.jsx";
 import { REDESIGN_CSS } from "./redesign.js";
 import { ContentProvider, SongOfTheDayCard, VanPollCard, SongPlayLink, CONTENT_CSS } from "./content.jsx";
@@ -164,7 +165,7 @@ async function fetchRouteSubmissionsForAtlas() {
   const col = (name) => header.findIndex((h) => h.trim().toLowerCase() === name);
   const idx = {
     id: col("submission id"), dest: col("destination"), lat: col("latitude"), lon: col("longitude"),
-    genre: col("music genre"), song: col("song title"), artist: col("artist"), url: col("music url"), msg: col("user message"),
+    genre: col("music genre"), song: col("song title"), artist: col("artist"), url: col("music url"), msg: col("user message"), name: col("user name"),
   };
   return body
     .map((r, i) => {
@@ -182,6 +183,7 @@ async function fetchRouteSubmissionsForAtlas() {
         artist: (r[idx.artist] || "").trim(),
         musicUrl: (r[idx.url] || "").trim(),
         story: (r[idx.msg] || "").trim(),
+        displayName: idx.name >= 0 ? (r[idx.name] || "").trim() : "",
         photoUrl: "",
       };
     })
@@ -551,7 +553,7 @@ function FavoritesView({ journeys, favorites, currentId, isPlaying, onPlay, onFa
                 </div>
                 <div className="myvan-song-actions">
                   {s.musicUrl && (
-                    <SongPlayLink className="myvan-song-link" song={{ id: s.id, title: s.title, artist: s.artist, link: s.musicUrl }} heading="My Van" ariaLabel={t("content.song.play")}>▶</SongPlayLink>
+                    <SongPlayLink className="myvan-song-link" song={{ id: s.id, title: s.title, artist: s.artist, link: s.musicUrl, info: s.name || s.message ? { destination: s.placeName, name: s.name || "", message: s.message || "" } : undefined }} heading="My Van" ariaLabel={t("content.song.play")}>▶</SongPlayLink>
                   )}
                   <button className="myvan-song-remove" onClick={() => onRemoveSong(s.id)}><X size={16} /></button>
                 </div>
@@ -2515,36 +2517,61 @@ function AtlasEntryCard({ entry, myVanSongs, myVanPostcards, onSaveSong, onSaveP
   const { t } = useLang();
   const [shareCopied, setShareCopied] = useState(false);
   const [imgBlob, setImgBlob] = useState(null);
-  const imgOk = entry.kind !== "route" && !!entry.id && !String(entry.id).startsWith("postcard-") && canShareImages();
+  const isRoute = entry.kind === "route";
+  // Only real submission ids make stable links (the "postcard-N" / "route-N" fallback ids are list positions).
+  const imgOk = !!entry.id && !String(entry.id).startsWith(isRoute ? "route-" : "postcard-") && canShareImages();
   // Pre-render the share picture while the card is open, so the share tap can hand it straight to
   // the native sheet (browsers only allow sharing right after a tap).
   useEffect(() => {
     if (!imgOk) return undefined;
     let alive = true; setImgBlob(null);
-    renderPostcardImage(entry, { songTitle: t("pc.songTitlePh"), artist: t("pc.artistPh"), listen: t("atlas.listen").replace(/\s*↗\s*$/, "") }).then((b) => { if (alive) setImgBlob(b); });
+    const labels = { songTitle: t("pc.songTitlePh"), artist: t("pc.artistPh"), listen: t("atlas.listen").replace(/\s*↗\s*$/, ""), kicker: "Pick the Route", destination: t("route.destinationLabel"), message: t("route.messageLabel") };
+    (isRoute ? renderRouteImage : renderPostcardImage)(entry, labels).then((b) => { if (alive) setImgBlob(b); });
     return () => { alive = false; };
-  }, [imgOk, entry.id, entry.photoUrl, entry.story, entry.placeName, entry.songTitle, entry.artist, entry.musicUrl, entry.displayName, t]);
+  }, [imgOk, isRoute, entry.id, entry.photoUrl, entry.story, entry.placeName, entry.songTitle, entry.artist, entry.musicUrl, entry.displayName, t]);
   const hasSong = !!(entry.songTitle || entry.artist);
   if (entry.kind === "route") {
     const songId = `route-${entry.id}`;
     const saved = myVanSongs.some((s) => s.id === songId);
+    const info = { destination: entry.placeName, name: entry.displayName || "", message: entry.story || "" };
+    const saveData = { id: songId, title: entry.songTitle, artist: entry.artist, musicUrl: entry.musicUrl, placeName: entry.placeName, name: info.name, message: info.message };
+    const canShareRoute = !!entry.id && !String(entry.id).startsWith("route-");
+    async function handleRouteShare() {
+      const title = entry.placeName ? `${entry.placeName} — The Van` : "The Van";
+      const url = routeShareUrl(entry.id);
+      if (imgOk && imgBlob) {
+        const ri = await shareImage({ blob: imgBlob, filename: "the-van-route.png", title, text: t("share.routeText"), url });
+        if (ri === "shared") { trackEvent("share", { type: "route", method: "image" }); return; }
+        if (ri === "cancelled") return;
+      }
+      const r = await shareLink({ title, text: t("share.routeText"), url });
+      if (r === "shared" || r === "copied") trackEvent("share", { type: "route", method: r });
+      if (r === "copied") { setShareCopied(true); setTimeout(() => setShareCopied(false), 2200); }
+    }
     return (
       <div className="atlas-entry-card">
         <div className="atlas-entry-kind">🚐 Pick the Route</div>
         {entry.genre && <div className="atlas-entry-tag">{entry.genre}</div>}
         {hasSong && <div className="atlas-entry-song">🎵 {entry.songTitle}{entry.artist ? ` — ${entry.artist}` : ""}</div>}
         {entry.story && <div className="atlas-entry-story">{entry.story}</div>}
+        {entry.displayName && <div className="atlas-entry-byline">— {entry.displayName}</div>}
         <div className="atlas-entry-actions">
+          {shareCopied && <span className="atlas-entry-note" role="status">{t("share.copied")}</span>}
           {entry.musicUrl && (
-            <SongPlayLink className="atlas-entry-link" song={{ id: songId, title: entry.songTitle || entry.placeName || "", artist: entry.artist, link: entry.musicUrl }}
-              heading="Van Atlas" saved={saved} onSave={hasSong ? () => onSaveSong({ id: songId, title: entry.songTitle, artist: entry.artist, musicUrl: entry.musicUrl, placeName: entry.placeName }) : undefined}>
+            <SongPlayLink className="atlas-entry-link" song={{ id: songId, title: entry.songTitle || entry.placeName || "", artist: entry.artist, link: entry.musicUrl, info }}
+              heading="Van Atlas" saved={saved} onSave={hasSong ? () => onSaveSong(saveData) : undefined}>
               {t("atlas.listen")}
             </SongPlayLink>
+          )}
+          {canShareRoute && (
+            <button className="atlas-entry-save atlas-entry-icon" onClick={handleRouteShare} aria-label={t("share.button")} title={t("share.button")}>
+              <Share2 size={19} strokeWidth={2} />
+            </button>
           )}
           {hasSong && (
             <button
               className={`atlas-entry-save atlas-entry-icon ${saved ? "atlas-entry-saved" : ""}`}
-              onClick={() => onSaveSong({ id: songId, title: entry.songTitle, artist: entry.artist, musicUrl: entry.musicUrl, placeName: entry.placeName })}
+              onClick={() => onSaveSong(saveData)}
               aria-label={saved ? t("atlas.inMyVan") : t("content.song.save")}
               title={saved ? t("atlas.inMyVan") : t("content.song.save")}
               aria-pressed={saved}
@@ -2718,7 +2745,7 @@ function AtlasClusterLayer({ groups, activeGroups, onSelect }) {
   ));
 }
 
-function VanAtlasView({ sharedPostcardId, sharedNonce, myVanSongs, myVanPostcards, onSaveSong, onSavePostcard }) {
+function VanAtlasView({ sharedPostcardId, sharedKind = "postcard", sharedNonce, myVanSongs, myVanPostcards, onSaveSong, onSavePostcard }) {
   const { t } = useLang();
   const [status, setStatus] = useState("loading"); // loading | ready | error
   const [groups, setGroups] = useState([]);
@@ -2765,8 +2792,8 @@ function VanAtlasView({ sharedPostcardId, sharedNonce, myVanSongs, myVanPostcard
   // fetchAtlasEntries only ever contains approved postcards, so an unknown id just shows nothing.
   useEffect(() => {
     if (!allEntries || !sharedPostcardId) return;
-    setSharedEntry(allEntries.find((e) => e.kind === "postcard" && String(e.id) === String(sharedPostcardId)) || null);
-  }, [allEntries, sharedPostcardId, sharedNonce]);
+    setSharedEntry(allEntries.find((e) => e.kind === sharedKind && String(e.id) === String(sharedPostcardId)) || null);
+  }, [allEntries, sharedPostcardId, sharedKind, sharedNonce]);
   useEffect(() => {
     if (!sharedEntry || !sharedNonce) return;   // only for a tap on a promotion, not for a freshly opened shared link
     try { if (sharedRef.current) sharedRef.current.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { /* ignore */ }
@@ -2785,7 +2812,7 @@ function VanAtlasView({ sharedPostcardId, sharedNonce, myVanSongs, myVanPostcard
 
       {sharedEntry && (
         <div className="atlas-shared" ref={sharedRef}>
-          <div className="route-step-heading route-step-heading-sm">{t("share.sharedPostcard")}</div>
+          <div className="route-step-heading route-step-heading-sm">{t(sharedEntry.kind === "route" ? "share.sharedRoute" : "share.sharedPostcard")}</div>
           {sharedEntry.placeName && <div className="atlas-entry-place-text">📍 {sharedEntry.placeName}</div>}
           <AtlasEntryCard entry={sharedEntry} myVanSongs={myVanSongs} myVanPostcards={myVanPostcards} onSaveSong={onSaveSong} onSavePostcard={onSavePostcard} />
         </div>
@@ -3089,9 +3116,12 @@ function parseDeepLink(loc) {
     if (m) return { type: "journey", id: parseInt(m[1], 10) };
     m = /^\/postcard\/([^/]+)\/?$/i.exec(path);
     if (m) return { type: "postcard", id: decodeURIComponent(m[1]) };
+    m = /^\/route\/([^/]+)\/?$/i.exec(path);
+    if (m) return { type: "route", id: decodeURIComponent(m[1]) };
     const q = new URLSearchParams(loc.search || "");
     if (/^\d{1,5}$/.test(q.get("j") || "")) return { type: "journey", id: parseInt(q.get("j"), 10) };
     if (/^[\w.:-]{1,100}$/.test(q.get("p") || "")) return { type: "postcard", id: q.get("p") };
+    if (/^[\w.:-]{1,100}$/.test(q.get("r") || "")) return { type: "route", id: q.get("r") };
   } catch (e) { /* ignore */ }
   return null;
 }
@@ -3170,7 +3200,7 @@ function TheVanAppInner() {
   }
   const [currentId, setCurrentId] = useState(null);
   // Postcard requested by a shared link (initial) or by tapping a promotion (nonce changes on every tap).
-  const [sharedPostcard, setSharedPostcard] = useState(() => (deepLinkRef.current && deepLinkRef.current.type === "postcard" ? { id: deepLinkRef.current.id, n: 0 } : { id: null, n: 0 }));
+  const [sharedPostcard, setSharedPostcard] = useState(() => (deepLinkRef.current && (deepLinkRef.current.type === "postcard" || deepLinkRef.current.type === "route") ? { id: deepLinkRef.current.id, n: 0, kind: deepLinkRef.current.type } : { id: null, n: 0, kind: "postcard" }));
   const [openId, setOpenId] = useState(() => (deepLinkRef.current && deepLinkRef.current.type === "journey" ? deepLinkRef.current.id : null));
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -3342,7 +3372,7 @@ function TheVanAppInner() {
   const promoActions = useMemo(() => ({
     navigate: (key) => setTabRef.current(key),
     openJourney: (id) => setOpenId(id),
-    openPostcard: (id) => { setSharedPostcard((p) => ({ id, n: p.n + 1 })); setTabRef.current("atlas"); },
+    openPostcard: (id) => { setSharedPostcard((p) => ({ id, n: p.n + 1, kind: "postcard" })); setTabRef.current("atlas"); },
     resolveTab: (path) => PATH_TABS[normalizePath(path)] || null,
     getJourney: (id) => journeysRef.current.find((j) => j.id === id),
   }), []);
@@ -3385,7 +3415,7 @@ function TheVanAppInner() {
         {tab === "route" && <PickRouteView />}
         {tab === "postcards" && <PostcardsView />}
         {tab === "atlas" && (
-          <VanAtlasView sharedPostcardId={sharedPostcard.id} sharedNonce={sharedPostcard.n} myVanSongs={myVanSongs} myVanPostcards={myVanPostcards} onSaveSong={handleSaveSong} onSavePostcard={handleSavePostcard} />
+          <VanAtlasView sharedPostcardId={sharedPostcard.id} sharedKind={sharedPostcard.kind} sharedNonce={sharedPostcard.n} myVanSongs={myVanSongs} myVanPostcards={myVanPostcards} onSaveSong={handleSaveSong} onSavePostcard={handleSavePostcard} />
         )}
         {tab === "roadbook" && <RoadbookView onNavigate={setTab} />}
         {tab === "about" && <AboutView />}

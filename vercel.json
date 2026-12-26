@@ -17,6 +17,10 @@
       "destination": "/api/share?type=postcard&id=:id"
     },
     {
+      "source": "/route/:id",
+      "destination": "/api/share?type=route&id=:id"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

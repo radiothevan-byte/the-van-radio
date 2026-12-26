@@ -63,3 +63,6 @@ export function journeyShareUrl(id) {
 export function postcardShareUrl(id) {
   return `${window.location.origin}/postcard/${encodeURIComponent(id)}`;
 }
+export function routeShareUrl(id) {
+  return `${window.location.origin}/route/${encodeURIComponent(id)}`;
+}
