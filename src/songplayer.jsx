@@ -175,7 +175,7 @@ export function SongPlayerSheet({ song, parsed, saved, onSave, onClose, onEvent,
       const url = isRoute ? routeShareUrl(sh.id) : postcardShareUrl(sh.id);
       const text = t(isRoute ? "share.routeText" : "share.postcardText");
       const title = sh.entry.placeName ? `${sh.entry.placeName} — The Van` : "The Van";
-      const blob = imgOk ? (imgBlob || await getShareImage(sh.kind, sh.entry, shareLabels(t), isRoute ? renderRouteImage : renderPostcardImage)) : null;
+      const blob = imgOk ? (imgBlob || await getShareImage(sh.kind, sh.entry, shareLabels(t), isRoute ? renderRouteImage : renderPostcardImage, true)) : null;
       if (blob) {
         const ri = await shareImage({ blob, filename: isRoute ? "the-van-route.png" : "the-van-postcard.png", title, text, url });
         if (ri === "shared") { if (onEvent) onEvent("share", { type: sh.kind, method: "image" }); return; }

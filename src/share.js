@@ -79,16 +79,22 @@ export function shareLabels(t) {
 // The picture is warmed up while a card / player is open, and a share tap that comes before it is ready
 // simply waits for it (instead of falling back to a bare link that would carry none of the entry's details).
 const shareImgCache = new Map();
-export function getShareImage(kind, entry, labels, render) {
+let shareImgQueue = Promise.resolve();
+export function getShareImage(kind, entry, labels, render, urgent = false) {
   const key = [kind, entry.id, entry.photoUrl, entry.story, entry.placeName, entry.songTitle, entry.artist, entry.displayName, labels && labels.kicker, labels && labels.message].join("\u0001");
-  let p = shareImgCache.get(key);
-  if (!p) {
-    p = Promise.resolve().then(() => render(entry, labels)).catch(() => null);
-    shareImgCache.set(key, p);
+  let task = shareImgCache.get(key);
+  if (!task) {
+    task = { run: null, p: null };
+    // each picture is drawn once; run() starts it right away (a share tap), the queue reaches it later otherwise
+    task.run = () => (task.started || (task.started = Promise.resolve().then(() => render(entry, labels)).catch(() => null)));
+    // warm-ups go one at a time: several 1080x1920 canvases at once can exhaust a phone's graphics memory
+    task.p = shareImgQueue.then(() => task.run());
+    shareImgQueue = task.p.then(() => null, () => null);
+    shareImgCache.set(key, task);
     if (shareImgCache.size > 8) shareImgCache.delete(shareImgCache.keys().next().value);
-    p.then((b) => { if (!b && shareImgCache.get(key) === p) shareImgCache.delete(key); });
+    task.p.then((b) => { if (!b && shareImgCache.get(key) === task) shareImgCache.delete(key); });
   }
-  return p;
+  return urgent ? task.run() : task.p;
 }
 
 // Plain-text version of an entry, for the link fallback (so the message and name are never lost).

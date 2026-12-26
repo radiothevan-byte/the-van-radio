@@ -102,3 +102,16 @@ export function brushStroke(ctx, x1, x2, y, th, col, bend = 6) {
   ctx.quadraticCurveTo((x1 + x2) / 2 + 10, y - bend + th, x1 + 8, y + th * 0.9);
   ctx.closePath(); ctx.fill(); ctx.restore();
 }
+
+// Reads back a patch of the finished drawing (in the ctx's current coordinates) to prove that a late, heavy part of the
+// picture really got painted: some phones silently drop drawing commands when graphics memory runs short.
+// Returns { dark, light } = number of dark pixels, mean brightness (0-255).
+export function probe(ctx, x, y, w, h) {
+  try {
+    const m = ctx.getTransform();
+    const d = ctx.getImageData(Math.max(0, Math.round(m.e + x)), Math.max(0, Math.round(m.f + y)), Math.max(1, w), Math.max(1, h)).data;
+    let dark = 0, sum = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += l; n++; if (l < 90) dark++; }
+    return { dark, light: n ? sum / n : 0 };
+  } catch (e) { return null; }
+}

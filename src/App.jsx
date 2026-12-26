@@ -2563,7 +2563,7 @@ function AtlasEntryCard({ entry, myVanSongs, myVanPostcards, onSaveSong, onSaveP
     async function handleRouteShare() {
       const title = entry.placeName ? `${entry.placeName} — The Van` : "The Van";
       const url = routeShareUrl(entry.id);
-      const blob = imgOk ? (imgBlob || await getShareImage(entry.kind, entry, shareLabels(t), renderRouteImage)) : null;
+      const blob = imgOk ? (imgBlob || await getShareImage(entry.kind, entry, shareLabels(t), renderRouteImage, true)) : null;
       if (blob) {
         const ri = await shareImage({ blob, filename: "the-van-route.png", title, text: t("share.routeText"), url });
         if (ri === "shared") { trackEvent("share", { type: "route", method: "image" }); return; }
@@ -2616,7 +2616,7 @@ function AtlasEntryCard({ entry, myVanSongs, myVanPostcards, onSaveSong, onSaveP
     const url = postcardShareUrl(entry.id);
     // One button: where the device can share files and the picture is ready, share the postcard picture
     // (link in the caption); otherwise (desktop, picture not drawable) share the plain link as before.
-    const blob = imgOk ? (imgBlob || await getShareImage(entry.kind, entry, shareLabels(t), renderPostcardImage)) : null;
+    const blob = imgOk ? (imgBlob || await getShareImage(entry.kind, entry, shareLabels(t), renderPostcardImage, true)) : null;
     if (blob) {
       const ri = await shareImage({ blob, filename: "the-van-postcard.png", title, text: t("share.postcardText"), url });
       if (ri === "shared") { trackEvent("share", { type: "postcard", method: "image" }); return; }

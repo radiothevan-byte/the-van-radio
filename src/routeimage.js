@@ -4,7 +4,7 @@
 // drawn: the card grows (and the type shrinks a little) instead of cutting the text.
 // Pure canvas. Resolves to a Blob, or null on any drawing problem (callers fall back to the link share).
 import { W, H, SANS, HEAD, rr, wrap, fit, loadImage } from "./postcardimage.js";
-import { seeded, rrPath, tornPath, agedPaper, drawPinIcon, drawNoteIcon, drawPersonIcon, drawVanIcon, capsGr, setLS } from "./shareart.js";
+import { seeded, rrPath, tornPath, agedPaper, drawPinIcon, drawNoteIcon, drawPersonIcon, drawVanIcon, capsGr, setLS, probe } from "./shareart.js";
 
 const CYAN = "#39ACD0", CREAM = "#f2ead6", INK = "#10242f", TEAL = "#137a93", PAPER = "#f1e0bc";
 const MAXH = H - 64;
@@ -44,7 +44,7 @@ function compass(ctx, cx, cy, r) {
   ctx.restore();
 }
 
-export async function renderRouteImage(entry, labels) {
+export async function renderRouteImage(entry, labels, _try = 0) {
   try {
     if (typeof document === "undefined") return null;
     if (document.fonts && document.fonts.load) {
@@ -94,7 +94,8 @@ export async function renderRouteImage(entry, labels) {
 
     // ---------------- canvas ----------------
     const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
-    const ctx = canvas.getContext("2d"); if (!ctx) return null;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }); if (!ctx) return null; // software canvas: no GPU-memory drops
+    let noteProbe = null;
     ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
     const bg = ctx.createRadialGradient(W / 2, H / 2, 150, W / 2, H / 2, 1200); bg.addColorStop(0, "#124f63"); bg.addColorStop(1, "#06222d");
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
@@ -179,6 +180,12 @@ export async function renderRouteImage(entry, labels) {
         ctx.fillText(fit(ctx, `— ${capsGr(entry.displayName)}`, NW - 200, 34, 700, HEAD, 22), nx + NW - 110, my + 62); ctx.textAlign = "left";
       }
       binderClip(ctx, nx + 8, ny - 6);
+      noteProbe = { paper: [nx + 70, ny + nh - 30, 120, 14], ink: [nx + MTX, ny + 84 + MLH - mf, 170, mf] };
+    }
+    // the note is the last heavy part of the picture: prove it is really there, otherwise draw again (never ship a card with an empty note)
+    if (noteProbe) {
+      const pp = probe(ctx, ...noteProbe.paper), pi = probe(ctx, ...noteProbe.ink);
+      if (pp && pi && (pp.light < 170 || pi.dark < 15)) { canvas.width = 0; return _try < 2 ? renderRouteImage(entry, labels, _try + 1) : null; }
     }
     ctx.restore(); // card clip
     ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.lineWidth = 3; rr(ctx, 1.5, 1.5, CW - 3, CH - 3, 40); ctx.stroke();
@@ -186,7 +193,7 @@ export async function renderRouteImage(entry, labels) {
 
     if (CY + CH + 58 < H) { ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,.65)"; ctx.font = `600 26px ${SANS}`; setLS(ctx, "2px"); ctx.fillText("The Van Web App", W / 2, CY + CH + 52); setLS(ctx, "0px"); }
 
-    return await new Promise((resolve) => { try { canvas.toBlob((b) => resolve(b || null), "image/png"); } catch (e) { resolve(null); } });
+    return await new Promise((resolve) => { try { canvas.toBlob((b) => { canvas.width = 0; resolve(b || null); }, "image/png"); } catch (e) { resolve(null); } });
   } catch (e) {
     return null;
   }

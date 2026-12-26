@@ -58,7 +58,7 @@ export function fit(ctx, text, maxW, size, weight, family, min) {
   return t === text ? text : t.trimEnd() + "…";
 }
 
-import { seeded, rrPath, perforatedPath, agedPaper, airmailTile, drawPinIcon, drawNoteIcon, drawPersonIcon, capsGr, setLS, brushStroke } from "./shareart.js";
+import { seeded, rrPath, perforatedPath, agedPaper, airmailTile, drawPinIcon, drawNoteIcon, drawPersonIcon, capsGr, setLS, brushStroke, probe } from "./shareart.js";
 
 const NAVY = "#1b2e4b", RED = "#b0302a", TAPE = "rgba(214,190,140,.88)";
 const MAXH = H - 64; // tallest picture we draw (the card grows with the story, never cuts it)
@@ -84,7 +84,7 @@ function postmarkRound(ctx, cx, cy, r, mountain) {
   ctx.restore();
 }
 
-export async function renderPostcardImage(entry, labels) {
+export async function renderPostcardImage(entry, labels, _try = 0) {
   try {
     if (typeof document === "undefined") return null;
     if (document.fonts && document.fonts.load) {
@@ -135,7 +135,7 @@ export async function renderPostcardImage(entry, labels) {
 
     // ---------------- canvas ----------------
     const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
-    const ctx = canvas.getContext("2d"); if (!ctx) return null;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }); if (!ctx) return null; // software canvas: no GPU-memory drops
     ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
     const bg = ctx.createRadialGradient(W / 2, H / 2, 200, W / 2, H / 2, 1250); bg.addColorStop(0, "#3a5a82"); bg.addColorStop(1, "#1a2e49");
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
@@ -214,12 +214,17 @@ export async function renderPostcardImage(entry, labels) {
         brushStroke(ctx, CW - PADX - 6 - nw - 10, CW - PADX, ty + 76, 6, RED, 5);
       }
     }
+    // the story is the last heavy part: prove its first line is really there, otherwise draw again
+    if (story) {
+      const pi = probe(ctx, QX, storyTop + 96 + LH - sf, 170, sf);
+      if (pi && pi.dark < 15) { canvas.width = 0; return _try < 2 ? renderPostcardImage(entry, labels, _try + 1) : null; }
+    }
     ctx.restore();
 
     // brand line under the card when there is room
     if (CY + CH + 58 < H) { ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.font = `600 26px ${SANS}`; setLS(ctx, "2px"); ctx.fillText("The Van Web App", W / 2, CY + CH + 52); setLS(ctx, "0px"); }
 
-    return await new Promise((resolve) => { try { canvas.toBlob((b) => resolve(b || null), "image/png"); } catch (e) { resolve(null); } });
+    return await new Promise((resolve) => { try { canvas.toBlob((b) => { canvas.width = 0; resolve(b || null); }, "image/png"); } catch (e) { resolve(null); } });
   } catch (e) {
     return null; // tainted canvas / any drawing error -> link share fallback
   }
