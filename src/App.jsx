@@ -15,7 +15,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { LangProvider, LangToggle, useLang, DICT, placeLabel } from "./i18n.jsx";
 import { ROADBOOK_EN } from "./i18n-screens.js";
-import { shareLink, shareImage, canShareImages, journeyShareUrl, postcardShareUrl, routeShareUrl, shareLabels } from "./share.js";
+import { shareLink, shareImage, canShareImages, journeyShareUrl, postcardShareUrl, routeShareUrl, shareLabels, getShareImage, entryShareText } from "./share.js";
 import { renderPostcardImage } from "./postcardimage.js";
 import { renderRouteImage } from "./routeimage.js";
 import { LOGO_NOBG_B64 } from "./brandlogo.js";
@@ -2550,7 +2550,7 @@ function AtlasEntryCard({ entry, myVanSongs, myVanPostcards, onSaveSong, onSaveP
     if (!imgOk) return undefined;
     let alive = true; setImgBlob(null);
     const labels = shareLabels(t);
-    (isRoute ? renderRouteImage : renderPostcardImage)(entry, labels).then((b) => { if (alive) setImgBlob(b); });
+    getShareImage(entry.kind, entry, labels, isRoute ? renderRouteImage : renderPostcardImage).then((b) => { if (alive) setImgBlob(b); });
     return () => { alive = false; };
   }, [imgOk, isRoute, entry.id, entry.photoUrl, entry.story, entry.placeName, entry.songTitle, entry.artist, entry.musicUrl, entry.displayName, t]);
   const hasSong = !!(entry.songTitle || entry.artist);
@@ -2563,12 +2563,13 @@ function AtlasEntryCard({ entry, myVanSongs, myVanPostcards, onSaveSong, onSaveP
     async function handleRouteShare() {
       const title = entry.placeName ? `${entry.placeName} — The Van` : "The Van";
       const url = routeShareUrl(entry.id);
-      if (imgOk && imgBlob) {
-        const ri = await shareImage({ blob: imgBlob, filename: "the-van-route.png", title, text: t("share.routeText"), url });
+      const blob = imgOk ? (imgBlob || await getShareImage(entry.kind, entry, shareLabels(t), renderRouteImage)) : null;
+      if (blob) {
+        const ri = await shareImage({ blob, filename: "the-van-route.png", title, text: t("share.routeText"), url });
         if (ri === "shared") { trackEvent("share", { type: "route", method: "image" }); return; }
         if (ri === "cancelled") return;
       }
-      const r = await shareLink({ title, text: t("share.routeText"), url });
+      const r = await shareLink({ title, text: entryShareText(entry, t("share.routeText")), url });
       if (r === "shared" || r === "copied") trackEvent("share", { type: "route", method: r });
       if (r === "copied") { setShareCopied(true); setTimeout(() => setShareCopied(false), 2200); }
     }
@@ -2615,12 +2616,13 @@ function AtlasEntryCard({ entry, myVanSongs, myVanPostcards, onSaveSong, onSaveP
     const url = postcardShareUrl(entry.id);
     // One button: where the device can share files and the picture is ready, share the postcard picture
     // (link in the caption); otherwise (desktop, picture not drawable) share the plain link as before.
-    if (imgOk && imgBlob) {
-      const ri = await shareImage({ blob: imgBlob, filename: "the-van-postcard.png", title, text: t("share.postcardText"), url });
+    const blob = imgOk ? (imgBlob || await getShareImage(entry.kind, entry, shareLabels(t), renderPostcardImage)) : null;
+    if (blob) {
+      const ri = await shareImage({ blob, filename: "the-van-postcard.png", title, text: t("share.postcardText"), url });
       if (ri === "shared") { trackEvent("share", { type: "postcard", method: "image" }); return; }
       if (ri === "cancelled") return;
     }
-    const r = await shareLink({ title, text: t("share.postcardText"), url });
+    const r = await shareLink({ title, text: entryShareText(entry, t("share.postcardText")), url });
     if (r === "shared" || r === "copied") trackEvent("share", { type: "postcard", method: r });
     if (r === "copied") { setShareCopied(true); setTimeout(() => setShareCopied(false), 2200); }
   }

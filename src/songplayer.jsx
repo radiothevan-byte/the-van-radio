@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLang } from "./i18n.jsx";
-import { shareLink, shareImage, canShareImages, routeShareUrl, postcardShareUrl, shareLabels } from "./share.js";
+import { shareLink, shareImage, canShareImages, routeShareUrl, postcardShareUrl, shareLabels, getShareImage, entryShareText } from "./share.js";
 import { renderRouteImage } from "./routeimage.js";
 import { renderPostcardImage } from "./postcardimage.js";
 
@@ -164,7 +164,7 @@ export function SongPlayerSheet({ song, parsed, saved, onSave, onClose, onEvent,
     if (!imgOk) return undefined;
     let alive = true; setImgBlob(null);
     const labels = shareLabels(t);
-    (sh.kind === "route" ? renderRouteImage : renderPostcardImage)(sh.entry, labels).then((b) => { if (alive) setImgBlob(b); });
+    getShareImage(sh.kind, sh.entry, labels, sh.kind === "route" ? renderRouteImage : renderPostcardImage).then((b) => { if (alive) setImgBlob(b); });
     return () => { alive = false; };
   }, [imgOk, sh && sh.kind, sh && sh.id, t]); // eslint-disable-line react-hooks/exhaustive-deps
   async function handleShare() {
@@ -175,12 +175,13 @@ export function SongPlayerSheet({ song, parsed, saved, onSave, onClose, onEvent,
       const url = isRoute ? routeShareUrl(sh.id) : postcardShareUrl(sh.id);
       const text = t(isRoute ? "share.routeText" : "share.postcardText");
       const title = sh.entry.placeName ? `${sh.entry.placeName} — The Van` : "The Van";
-      if (imgOk && imgBlob) {
-        const ri = await shareImage({ blob: imgBlob, filename: isRoute ? "the-van-route.png" : "the-van-postcard.png", title, text, url });
+      const blob = imgOk ? (imgBlob || await getShareImage(sh.kind, sh.entry, shareLabels(t), isRoute ? renderRouteImage : renderPostcardImage)) : null;
+      if (blob) {
+        const ri = await shareImage({ blob, filename: isRoute ? "the-van-route.png" : "the-van-postcard.png", title, text, url });
         if (ri === "shared") { if (onEvent) onEvent("share", { type: sh.kind, method: "image" }); return; }
         if (ri === "cancelled") return;
       }
-      r = await shareLink({ title, text: `🎵 ${name}\n${text}`, url });
+      r = await shareLink({ title, text: entryShareText({ ...sh.entry, songTitle: sh.entry.songTitle || song.title, artist: sh.entry.artist || song.artist }, text), url });
     } else {
       r = await shareLink({
         title: name || "Song of the Day",

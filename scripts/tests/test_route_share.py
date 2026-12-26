@@ -96,6 +96,18 @@ with sync_playwright() as p:
     ctx, pg = new(b, lang="en"); pg.goto(BASE + "/?r=RS-1"); pg.wait_for_timeout(1500)
     check("Shared destination" in pg.locator(".atlas-shared").inner_text(), "?r= fallback works; English heading")
     ctx.close()
+    # tapping share the moment the card appears (picture still rendering) still shares the PICTURE
+    ctx, pg = new(b); pg.goto(BASE + "/route/RS-1"); pg.wait_for_selector(".atlas-shared .atlas-route-share")
+    pg.locator(".atlas-shared .atlas-route-share").click(); pg.wait_for_timeout(3000)
+    c = pg.evaluate("window.__calls"); check(len(c) == 1 and len(c[0]["files"]) == 1, f"early tap still shares the picture ({len(c)} calls)")
+    ctx.close()
+    # native share without file support: the text itself carries destination, song, message and name
+    ctx = b.new_context(viewport={"width": 390, "height": 844}); ctx.add_init_script("window.__calls=[];navigator.canShare=()=>false;navigator.share=async(d)=>{window.__calls.push({title:d.title,text:d.text,url:d.url})};")
+    pg = ctx.new_page(); pg.route("**/*", handler); pg.goto(BASE + "/route/RS-1"); pg.wait_for_timeout(1500)
+    pg.locator(".atlas-shared .atlas-route-share").click(); pg.wait_for_timeout(800)
+    c = pg.evaluate("window.__calls"); tx = c[0]["text"] if c else ""
+    check("Πάρος" in tx and "Νίκος" in tx and "ηλιοβασίλεμα" in tx and "Τρύπες" in tx and (c and c[0]["url"].endswith("/route/RS-1")), f"link-only share text has all the details: {tx[:80]!r}")
+    ctx.close()
     # saved route song keeps name/message for the My Van player
     ctx, pg = new(b); pg.goto(BASE + "/route/RS-1"); pg.wait_for_timeout(1500)
     pg.locator(".atlas-shared .atlas-entry-actions .atlas-entry-save").nth(1).click(); pg.wait_for_timeout(300)

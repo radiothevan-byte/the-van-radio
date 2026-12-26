@@ -74,3 +74,31 @@ export function shareLabels(t) {
     kicker: "Pick the Route", greeting: t("share.greeting"), destination: t("route.destinationLabel"), message: t("route.messageLabel"), story: t("share.storyLabel"),
   };
 }
+
+// ---- share pictures: rendered once per entry, shared by the card and the player ----
+// The picture is warmed up while a card / player is open, and a share tap that comes before it is ready
+// simply waits for it (instead of falling back to a bare link that would carry none of the entry's details).
+const shareImgCache = new Map();
+export function getShareImage(kind, entry, labels, render) {
+  const key = [kind, entry.id, entry.photoUrl, entry.story, entry.placeName, entry.songTitle, entry.artist, entry.displayName, labels && labels.kicker, labels && labels.message].join("\u0001");
+  let p = shareImgCache.get(key);
+  if (!p) {
+    p = Promise.resolve().then(() => render(entry, labels)).catch(() => null);
+    shareImgCache.set(key, p);
+    if (shareImgCache.size > 8) shareImgCache.delete(shareImgCache.keys().next().value);
+    p.then((b) => { if (!b && shareImgCache.get(key) === p) shareImgCache.delete(key); });
+  }
+  return p;
+}
+
+// Plain-text version of an entry, for the link fallback (so the message and name are never lost).
+export function entryShareText(entry, intro) {
+  const lines = [];
+  if (entry.placeName) lines.push(`📍 ${entry.placeName}`);
+  const song = [entry.songTitle, entry.artist].filter(Boolean).join(" — ");
+  if (song) lines.push(`🎵 ${song}`);
+  if (entry.story) lines.push(`“${entry.story}”`);
+  if (entry.displayName) lines.push(`— ${entry.displayName}`);
+  if (intro) lines.push("", intro);
+  return lines.join("\n");
+}
