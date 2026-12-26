@@ -67,6 +67,9 @@ export async function renderRouteImage(entry, labels) {
     const items = [];
     if (entry.songTitle) items.push({ icon: "note", label: labels.songTitle, value: String(entry.songTitle) });
     if (entry.artist) items.push({ icon: "person", label: labels.artist, value: String(entry.artist) });
+    // the sender's name normally signs the message note; with no message it gets its own row, so it is never lost
+    const hasMsg = !!String(entry.story || "").trim();
+    if (!hasMsg && entry.displayName) items.push({ icon: "person", label: labels.from || labels.artist, value: String(entry.displayName) });
     const PX0 = 196, PW = CW - PX0 - 40;
     measure.font = `700 34px ${HEAD}`;
     for (const it of items) it.lines = wrap(measure, it.value, PW - 120, 2);

@@ -71,7 +71,7 @@ export function routeShareUrl(id) {
 export function shareLabels(t) {
   return {
     songTitle: t("pc.songTitlePh"), songLabel: t("share.songLabel"), artist: t("pc.artistPh"), listen: t("atlas.listen").replace(/\s*↗\s*$/, ""),
-    kicker: "Pick the Route", greeting: t("share.greeting"), destination: t("route.destinationLabel"), message: t("route.messageLabel"), story: t("share.storyLabel"),
+    kicker: "Pick the Route", greeting: t("share.greeting"), destination: t("route.destinationLabel"), message: t("route.messageLabel"), story: t("share.storyLabel"), from: t("share.fromLabel"),
   };
 }
 
