@@ -66,3 +66,11 @@ export function postcardShareUrl(id) {
 export function routeShareUrl(id) {
   return `${window.location.origin}/route/${encodeURIComponent(id)}`;
 }
+
+// Labels for the share pictures, in the current language (t = the app's translate function).
+export function shareLabels(t) {
+  return {
+    songTitle: t("pc.songTitlePh"), songLabel: t("share.songLabel"), artist: t("pc.artistPh"), listen: t("atlas.listen").replace(/\s*↗\s*$/, ""),
+    kicker: "Pick the Route", greeting: t("share.greeting"), destination: t("route.destinationLabel"), message: t("route.messageLabel"), story: t("share.storyLabel"),
+  };
+}

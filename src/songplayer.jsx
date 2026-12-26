@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLang } from "./i18n.jsx";
-import { shareLink, shareImage, canShareImages, routeShareUrl, postcardShareUrl } from "./share.js";
+import { shareLink, shareImage, canShareImages, routeShareUrl, postcardShareUrl, shareLabels } from "./share.js";
 import { renderRouteImage } from "./routeimage.js";
 import { renderPostcardImage } from "./postcardimage.js";
 
@@ -163,7 +163,7 @@ export function SongPlayerSheet({ song, parsed, saved, onSave, onClose, onEvent,
   useEffect(() => {
     if (!imgOk) return undefined;
     let alive = true; setImgBlob(null);
-    const labels = { songTitle: t("pc.songTitlePh"), artist: t("pc.artistPh"), listen: t("atlas.listen").replace(/\s*↗\s*$/, ""), kicker: "Pick the Route", greeting: t("share.greeting"), destination: t("route.destinationLabel"), message: t("route.messageLabel") };
+    const labels = shareLabels(t);
     (sh.kind === "route" ? renderRouteImage : renderPostcardImage)(sh.entry, labels).then((b) => { if (alive) setImgBlob(b); });
     return () => { alive = false; };
   }, [imgOk, sh && sh.kind, sh && sh.id, t]); // eslint-disable-line react-hooks/exhaustive-deps

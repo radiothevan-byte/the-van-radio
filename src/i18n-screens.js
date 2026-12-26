@@ -165,6 +165,8 @@ export const SCREENS_EL = {
   "share.routeText": "Ένας προορισμός και ένα τραγούδι από το Pick the Route του The Van.",
   "share.sharedRoute": "Κοινοποιημένος προορισμός",
   "share.greeting": "Χαιρετισμοί από",
+  "share.songLabel": "Τραγούδι",
+  "share.storyLabel": "Η ιστορία μου",
   "route.destinationLabel": "Προορισμός",
   "route.messageLabel": "Μήνυμα",
   // Content Engine
@@ -365,6 +367,8 @@ export const SCREENS_EN = {
   "share.routeText": "A destination and a song from Pick the Route on The Van.",
   "share.sharedRoute": "Shared destination",
   "share.greeting": "Greetings from",
+  "share.songLabel": "Song",
+  "share.storyLabel": "My story",
   "route.destinationLabel": "Destination",
   "route.messageLabel": "Message",
   "content.song.kicker": "Song of the Day",

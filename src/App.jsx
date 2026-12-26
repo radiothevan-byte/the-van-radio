@@ -15,7 +15,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { LangProvider, LangToggle, useLang, DICT, placeLabel } from "./i18n.jsx";
 import { ROADBOOK_EN } from "./i18n-screens.js";
-import { shareLink, shareImage, canShareImages, journeyShareUrl, postcardShareUrl, routeShareUrl } from "./share.js";
+import { shareLink, shareImage, canShareImages, journeyShareUrl, postcardShareUrl, routeShareUrl, shareLabels } from "./share.js";
 import { renderPostcardImage } from "./postcardimage.js";
 import { renderRouteImage } from "./routeimage.js";
 import { LOGO_NOBG_B64 } from "./brandlogo.js";
@@ -2525,7 +2525,7 @@ function AtlasEntryCard({ entry, myVanSongs, myVanPostcards, onSaveSong, onSaveP
   useEffect(() => {
     if (!imgOk) return undefined;
     let alive = true; setImgBlob(null);
-    const labels = { songTitle: t("pc.songTitlePh"), artist: t("pc.artistPh"), listen: t("atlas.listen").replace(/\s*↗\s*$/, ""), kicker: "Pick the Route", greeting: t("share.greeting"), destination: t("route.destinationLabel"), message: t("route.messageLabel") };
+    const labels = shareLabels(t);
     (isRoute ? renderRouteImage : renderPostcardImage)(entry, labels).then((b) => { if (alive) setImgBlob(b); });
     return () => { alive = false; };
   }, [imgOk, isRoute, entry.id, entry.photoUrl, entry.story, entry.placeName, entry.songTitle, entry.artist, entry.musicUrl, entry.displayName, t]);
