@@ -54,6 +54,9 @@ with sync_playwright() as p:
             check("/route/RS-1" in c[0]["text"], "caption carries the /route link")
             im = Image.open(io.BytesIO(base64.b64decode(f["data"].split(",", 1)[1]))); check(im.size == (1080, 1920), f"image 1080x1920 {im.size}")
             if w == 390: im.save("share_route.png")
+        gap = pg.evaluate("()=>{const a=[...document.querySelectorAll('.atlas-shared .atlas-entry-actions .atlas-entry-icon')].map(e=>e.getBoundingClientRect());return a.length==2?a[1].left-a[0].right:-1}")
+        check(0 <= gap <= 16, f"share icon sits right next to the heart (gap {gap}px)")
+        pg.evaluate("window.__calls=[]")
         # ---- player block ----
         card.locator(".atlas-entry-link").click(); pg.wait_for_timeout(900)
         blk = pg.locator(".sp-sheet .sp-route")
@@ -66,6 +69,10 @@ with sync_playwright() as p:
             check(pg.evaluate("(()=>{const s=document.querySelector('.sp-sheet');return s.scrollWidth<=s.clientWidth+1})()"), "player sheet: no horizontal overflow")
             if w == 390:
                 pg.evaluate("document.querySelector('.sp-route').scrollIntoView({block:'center'})"); pg.screenshot(path="route_player_390.png")
+        pg.locator(".sp-sheet .sp-share").click(); pg.wait_for_timeout(1200)
+        c = pg.evaluate("window.__calls")
+        check(len(c) == 1 and len(c[0]["files"]) == 1 and c[0]["files"][0]["type"] == "image/png", "player share button shares the route picture")
+        if c: check("/route/RS-1" in c[0]["text"] and "youtube" not in c[0]["text"].lower() and "Song of the Day" not in c[0]["text"], f"caption = app link, not YouTube / Song of the Day: {c[0]['text']!r}")
         check(not pg.errs, "no page errors " + str(pg.errs)); ctx.close()
     # route without a name: no byline / no "— " in player, still fine
     ctx, pg = new(b); pg.goto(BASE + "/route/RS-2"); pg.wait_for_timeout(1500)
@@ -81,6 +88,9 @@ with sync_playwright() as p:
     pg.locator(".atlas-shared .atlas-entry-actions .atlas-entry-save").nth(0).click(); pg.wait_for_timeout(900)
     clip = pg.evaluate("window.__clip||[]"); check(len(clip) == 1 and clip[0].endswith("/route/RS-1"), f"fallback copies the link {clip}")
     check(pg.locator(".atlas-shared .atlas-entry-note").count() == 1, "'link copied' note shown")
+    pg.locator(".atlas-shared .atlas-entry-link").click(); pg.wait_for_timeout(700)
+    pg.locator(".sp-sheet .sp-share").click(); pg.wait_for_timeout(700)
+    clip = pg.evaluate("window.__clip||[]"); check(len(clip) == 2 and clip[1].endswith("/route/RS-1"), f"player share without file support copies the app link {clip}")
     ctx.close()
     # ?r= fallback + English
     ctx, pg = new(b, lang="en"); pg.goto(BASE + "/?r=RS-1"); pg.wait_for_timeout(1500)

@@ -9,7 +9,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLang } from "./i18n.jsx";
-import { shareLink } from "./share.js";
+import { shareLink, shareImage, canShareImages, routeShareUrl, postcardShareUrl } from "./share.js";
+import { renderRouteImage } from "./routeimage.js";
+import { renderPostcardImage } from "./postcardimage.js";
 
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 
@@ -152,14 +154,41 @@ export function SongPlayerSheet({ song, parsed, saved, onSave, onClose, onEvent,
 
   // Shares the song's own link (YouTube / Spotify) so the friend can press play right away;
   // the text mentions The Van. Without a native share sheet the link is copied instead.
+  // Songs that belong to a Van Atlas entry (Pick the Route / postcard) share that entry: the picture with
+  // every detail, and the link back into the app (not the YouTube link). Pre-rendered so the tap can hand
+  // it straight to the native share sheet.
+  const sh = song.share || null;
+  const [imgBlob, setImgBlob] = useState(null);
+  const imgOk = !!sh && canShareImages();
+  useEffect(() => {
+    if (!imgOk) return undefined;
+    let alive = true; setImgBlob(null);
+    const labels = { songTitle: t("pc.songTitlePh"), artist: t("pc.artistPh"), listen: t("atlas.listen").replace(/\s*↗\s*$/, ""), kicker: "Pick the Route", destination: t("route.destinationLabel"), message: t("route.messageLabel") };
+    (sh.kind === "route" ? renderRouteImage : renderPostcardImage)(sh.entry, labels).then((b) => { if (alive) setImgBlob(b); });
+    return () => { alive = false; };
+  }, [imgOk, sh && sh.kind, sh && sh.id, t]); // eslint-disable-line react-hooks/exhaustive-deps
   async function handleShare() {
     const name = [song.title, song.artist].filter(Boolean).join(" — ");
-    const r = await shareLink({
-      title: name || "Song of the Day",
-      text: `🎵 ${name}\n${t("content.song.shareText")}`,
-      url: link,
-    });
-    if ((r === "shared" || r === "copied") && onEvent) onEvent("share", { type: "song", method: r });
+    let r;
+    if (sh) {
+      const isRoute = sh.kind === "route";
+      const url = isRoute ? routeShareUrl(sh.id) : postcardShareUrl(sh.id);
+      const text = t(isRoute ? "share.routeText" : "share.postcardText");
+      const title = sh.entry.placeName ? `${sh.entry.placeName} — The Van` : "The Van";
+      if (imgOk && imgBlob) {
+        const ri = await shareImage({ blob: imgBlob, filename: isRoute ? "the-van-route.png" : "the-van-postcard.png", title, text, url });
+        if (ri === "shared") { if (onEvent) onEvent("share", { type: sh.kind, method: "image" }); return; }
+        if (ri === "cancelled") return;
+      }
+      r = await shareLink({ title, text: `🎵 ${name}\n${text}`, url });
+    } else {
+      r = await shareLink({
+        title: name || "Song of the Day",
+        text: `🎵 ${name}\n${t(trackPlay ? "content.song.shareText" : "content.song.shareTextGeneric")}`,
+        url: link,
+      });
+    }
+    if ((r === "shared" || r === "copied") && onEvent) onEvent("share", { type: sh ? sh.kind : "song", method: r });
     if (r === "copied") {
       setShareCopied(true);
       if (shareTimer.current) clearTimeout(shareTimer.current);

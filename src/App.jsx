@@ -553,7 +553,7 @@ function FavoritesView({ journeys, favorites, currentId, isPlaying, onPlay, onFa
                 </div>
                 <div className="myvan-song-actions">
                   {s.musicUrl && (
-                    <SongPlayLink className="myvan-song-link" song={{ id: s.id, title: s.title, artist: s.artist, link: s.musicUrl, info: s.name || s.message ? { destination: s.placeName, name: s.name || "", message: s.message || "" } : undefined }} heading="My Van" ariaLabel={t("content.song.play")}>▶</SongPlayLink>
+                    <SongPlayLink className="myvan-song-link" song={{ id: s.id, title: s.title, artist: s.artist, link: s.musicUrl, info: s.name || s.message ? { destination: s.placeName, name: s.name || "", message: s.message || "" } : undefined, share: /^route-/.test(s.id) && !/^route-route-/.test(s.id) ? { kind: "route", id: s.id.slice(6), entry: { id: s.id.slice(6), placeName: s.placeName, displayName: s.name || "", story: s.message || "", songTitle: s.title, artist: s.artist, musicUrl: s.musicUrl } } : undefined }} heading="My Van" ariaLabel={t("content.song.play")}>▶</SongPlayLink>
                   )}
                   <button className="myvan-song-remove" onClick={() => onRemoveSong(s.id)}><X size={16} /></button>
                 </div>
@@ -584,7 +584,7 @@ function FavoritesView({ journeys, favorites, currentId, isPlaying, onPlay, onFa
                   <div className="myvan-postcard-song">
                     <span className="myvan-postcard-song-title">🎵 {hasSong ? `${p.songTitle}${p.artist ? ` — ${p.artist}` : ""}` : ""}</span>
                     {p.musicUrl && (
-                      <SongPlayLink className="myvan-song-link" song={{ id: `pc-${p.id}`, title: p.songTitle || p.placeName || "", artist: p.artist, link: p.musicUrl }} heading="My Van" ariaLabel={t("content.song.play")}>▶</SongPlayLink>
+                      <SongPlayLink className="myvan-song-link" song={{ id: `pc-${p.id}`, title: p.songTitle || p.placeName || "", artist: p.artist, link: p.musicUrl, share: p.id && !String(p.id).startsWith("postcard-") ? { kind: "postcard", id: p.id, entry: p } : undefined }} heading="My Van" ariaLabel={t("content.song.play")}>▶</SongPlayLink>
                     )}
                   </div>
                 )}
@@ -2558,13 +2558,13 @@ function AtlasEntryCard({ entry, myVanSongs, myVanPostcards, onSaveSong, onSaveP
         <div className="atlas-entry-actions">
           {shareCopied && <span className="atlas-entry-note" role="status">{t("share.copied")}</span>}
           {entry.musicUrl && (
-            <SongPlayLink className="atlas-entry-link" song={{ id: songId, title: entry.songTitle || entry.placeName || "", artist: entry.artist, link: entry.musicUrl, info }}
+            <SongPlayLink className="atlas-entry-link" song={{ id: songId, title: entry.songTitle || entry.placeName || "", artist: entry.artist, link: entry.musicUrl, info, share: canShareRoute ? { kind: "route", id: entry.id, entry } : undefined }}
               heading="Van Atlas" saved={saved} onSave={hasSong ? () => onSaveSong(saveData) : undefined}>
               {t("atlas.listen")}
             </SongPlayLink>
           )}
           {canShareRoute && (
-            <button className="atlas-entry-save atlas-entry-icon" onClick={handleRouteShare} aria-label={t("share.button")} title={t("share.button")}>
+            <button className="atlas-entry-save atlas-entry-icon atlas-route-share" onClick={handleRouteShare} aria-label={t("share.button")} title={t("share.button")}>
               <Share2 size={19} strokeWidth={2} />
             </button>
           )}
@@ -2601,7 +2601,7 @@ function AtlasEntryCard({ entry, myVanSongs, myVanPostcards, onSaveSong, onSaveP
     if (r === "copied") { setShareCopied(true); setTimeout(() => setShareCopied(false), 2200); }
   }
   const listenLink = entry.musicUrl ? (
-    <SongPlayLink className="pcard-listen" song={{ id: `pc-${entry.id}`, title: entry.songTitle || entry.placeName || "", artist: entry.artist, link: entry.musicUrl }} heading="Van Atlas">
+    <SongPlayLink className="pcard-listen" song={{ id: `pc-${entry.id}`, title: entry.songTitle || entry.placeName || "", artist: entry.artist, link: entry.musicUrl, share: canShare ? { kind: "postcard", id: entry.id, entry } : undefined }} heading="Van Atlas">
       <svg className="pcard-listen-icon" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="#2C86A6" /><path d="M12 9.5v11l9-5.5z" fill="#f3efe6" /></svg>
       <span>{t("atlas.listen").replace(/\s*↗\s*$/, "")}</span>
     </SongPlayLink>
@@ -4581,6 +4581,7 @@ const CSS = `
   font-size: 11.5px; font-weight: 700; padding: 6px 12px; border-radius: 10px; cursor: pointer;
 }
 .atlas-entry-saved { color: var(--accent); border-color: var(--accent); }
+.atlas-entry-actions .atlas-route-share { margin-left: auto; }
 .atlas-entry-icon { width: 44px; height: 44px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .atlas-postcard-actions { justify-content: flex-end; }
 .atlas-entry-note { margin-right: auto; font-size: 12px; color: var(--text-dim); }
