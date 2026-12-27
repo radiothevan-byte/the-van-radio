@@ -55,5 +55,12 @@ with sync_playwright() as p:
     check("no SJ: 'LATEST JOURNEY' hero (#28) and no Special card", "LATEST JOURNEY" in pg.locator(".hero-badge").inner_text() and pg.locator(".hero-title").inner_text() == "Journey #28" and pg.locator(".jcat-special").count() == 0 and not errs); ctx.close()
     # deep link of the special journey's numeric id (1001)
     ctx, pg, errs = new(b, ROWS); pg.goto(BASE + "/journey/1001"); pg.wait_for_timeout(1800)
-    check("/journey/1001 opens the Special Journey", "SJ" in pg.locator("body").inner_text() and not errs); ctx.close(); b.close()
+    check("/journey/1001 opens the Special Journey", "SJ" in pg.locator("body").inner_text() and not errs); ctx.close()
+    # sheet "Season" column: numbers override the rule, "Special" marks a special journey by hand
+    HEAD2 = HEAD + ["Season"]
+    R2 = [HEAD2, ["Journey #1", "2026-01-10", "d", "https://a/1.mp3", "", "", "1"], ["Journey #30", "2026-12-30", "d", "https://a/30.mp3", "", "", "3"],
+          ["Journey #31", "2026-12-31", "d", "https://a/31.mp3", "", "", "Special"], ["SJ– Άλλο", "2026-12-27", "d", "https://a/sj.mp3", "", "", "Special"]]
+    ctx, pg, errs = new(b, R2); pg.goto(BASE + "/journeys"); pg.wait_for_timeout(1500)
+    heads = pg.locator(".jgroup .section-title").all_inner_texts()
+    check("Season column: Season 3 / Season 1 / Special (manual 'Special' honoured)", heads == ["Season 3", "Season 1", "Special Journeys"] and sorted(pg.locator(".jgroup").nth(2).locator(".ep-title").all_inner_texts()) == ["Journey #31", "SJ– Άλλο"] and not errs); ctx.close(); b.close()
 print("FAILS", fails)

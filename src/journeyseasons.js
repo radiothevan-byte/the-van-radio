@@ -12,7 +12,7 @@ export function isSpecialTitle(title) {
 
 // kind: "special" | "season"; season: 1 | 2 (0 for special)
 export function classifyJourney(title, num, sheetSeason, sheetType) {
-  const special = /special|sj/i.test(String(sheetType || "")) || isSpecialTitle(title);
+  const special = /special|sj/i.test(String(sheetType || "")) || /special/i.test(String(sheetSeason || "")) || isSpecialTitle(title);
   if (special) return { kind: "special", season: 0 };
   const s = parseInt(String(sheetSeason || "").replace(/\D/g, ""), 10);
   if (s >= 1) return { kind: "season", season: s };

@@ -123,8 +123,9 @@ async function fetchJourneysFromSheet() {
   };
   const today = athensToday();
   // Special Journeys (no #number): stable numeric ids 1001, 1002 … in date order, counted over ALL rows so a later-published one never shifts the others
+  const rowCls = (r) => classifyJourney((r[idx.title] || "").trim(), 0, idx.season >= 0 ? r[idx.season] : "", idx.type >= 0 ? r[idx.type] : "");
   const specialOrder = body
-    .filter((r) => isSpecialTitle((r[idx.title] || "").trim()))
+    .filter((r) => rowCls(r).kind === "special")
     .map((r) => (r[idx.date] || "").trim() + "\u0001" + (r[idx.title] || "").trim()).sort();
   return body
     .map((r, i) => {
