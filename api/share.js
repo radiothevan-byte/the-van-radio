@@ -69,12 +69,17 @@ export async function journeyMeta(id, origin) {
   const header = rows[0].map((h) => h.trim().toLowerCase());
   const col = (n) => header.indexOf(n);
   const iT = col("title"), iD = col("description"), iI = col("image url"), iA = col("audio url");
+  const iDate = col("date"), iSeason = col("season"), iType = col("type");
+  const isSJ = (t, x) => /^\s*SJ\b/i.test(t) || /special\s+journey/i.test(t) || /special|sj/i.test(String((x && x[iType]) || "")) || /special/i.test(String((x && x[iSeason]) || ""));
+  // Special Journeys (no #number) have ids 1001, 1002 … in date order over all rows (same rule as the app)
+  const sj = rows.slice(1).filter((x) => isSJ((x[iT] || "").trim(), x)).map((x) => (x[iDate] || "").trim() + "\u0001" + (x[iT] || "").trim()).sort();
   for (let r = 1; r < rows.length; r++) {
     const row = rows[r];
     const title = (row[iT] || "").trim();
     const m = title.match(/#(\d+)/);
     if (!title || !(row[iA] || "").trim()) continue; // same visibility rule as the app (needs audio)
-    if (!m || m[1] !== String(id)) continue;
+    const sjId = !m && isSJ(title, row) ? String(1001 + sj.indexOf((row[iDate] || "").trim() + "\u0001" + title)) : "";
+    if (!(m ? m[1] === String(id) : sjId === String(id))) continue;
     return {
       title: `${title} · ${SITE}`,
       description: clip(row[iD], 200) || DEFAULT_DESC,

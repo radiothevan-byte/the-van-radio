@@ -9,7 +9,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from "react"
 // Atlas tried to load, regardless of whether the data fetch itself
 // succeeded. Renamed the import to MapIcon (only usage updated below) so the
 // global `Map` constructor is free again.
-import { Heart, Map as MapIcon, Info, Play, Pause, SkipBack, SkipForward, Instagram, Globe, ChevronRight, Radio, X, Mail, Smile, MapPin, Upload, Image as ImageIcon, CheckCircle2, Share2 } from "lucide-react";
+import { Heart, Map as MapIcon, Info, Play, Pause, SkipBack, SkipForward, Instagram, Globe, ChevronRight, Radio, X, Mail, Smile, MapPin, Upload, Image as ImageIcon, CheckCircle2, Share2, Layers } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Polyline, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -24,6 +24,8 @@ import { REDESIGN_CSS } from "./redesign.js";
 import { POSTCARD_CSS } from "./postcardstyle.js";
 import { ContentProvider, SongOfTheDayCard, VanPollCard, SongPlayLink, CONTENT_CSS } from "./content.jsx";
 import { athensToday, journeyIsLive } from "./journeyschedule.js";
+import { classifyJourney, groupJourneys, isSpecialTitle, SPECIAL_ID_BASE } from "./journeyseasons.js";
+import { JOURNEYS_CSS } from "./journeysstyle.js";
 import { NotificationsBell, PUSH_CSS } from "./push.jsx";
 import { trackEvent, trackReturningVisit } from "./analytics.js";
 import { PromotionsProvider, PromotionSlot, PROMO_CSS } from "./promotions.jsx";
@@ -116,14 +118,25 @@ async function fetchJourneysFromSheet() {
     audio: header.findIndex((h) => h.trim().toLowerCase() === "audio url"),
     image: header.findIndex((h) => h.trim().toLowerCase() === "image url"),
     publish: header.findIndex((h) => h.trim().toLowerCase() === "publish date"),
+    season: header.findIndex((h) => h.trim().toLowerCase() === "season"),
+    type: header.findIndex((h) => h.trim().toLowerCase() === "type"),
   };
   const today = athensToday();
+  // Special Journeys (no #number): stable numeric ids 1001, 1002 … in date order, counted over ALL rows so a later-published one never shifts the others
+  const rowCls = (r) => classifyJourney((r[idx.title] || "").trim(), 0, idx.season >= 0 ? r[idx.season] : "", idx.type >= 0 ? r[idx.type] : "");
+  const specialOrder = body
+    .filter((r) => rowCls(r).kind === "special")
+    .map((r) => (r[idx.date] || "").trim() + "\u0001" + (r[idx.title] || "").trim()).sort();
   return body
     .map((r, i) => {
       const title = (r[idx.title] || "").trim();
       const match = title.match(/#(\d+)/);
+      const cls = classifyJourney(title, match ? parseInt(match[1], 10) : 0, idx.season >= 0 ? r[idx.season] : "", idx.type >= 0 ? r[idx.type] : "");
+      const so = specialOrder.indexOf((r[idx.date] || "").trim() + "\u0001" + title);
       return {
-        id: match ? parseInt(match[1], 10) : i + 1,
+        id: match ? parseInt(match[1], 10) : cls.kind === "special" && so >= 0 ? SPECIAL_ID_BASE + 1 + so : i + 1,
+        kind: cls.kind,
+        season: cls.season,
         title,
         date: (r[idx.date] || "").trim(),
         description: (r[idx.description] || "").trim(),
@@ -285,6 +298,8 @@ const FALLBACK_JOURNEYS = RAW_JOURNEYS
     description: j.description,
     audioUrl: j.audioUrl || driveAudio(j.audioId),
     imageUrl: j.imageUrl || driveImage(j.imageId),
+    kind: "season",
+    season: j.n >= 20 ? 2 : 1,
   }))
   .sort((a, b) => b.date.localeCompare(a.date));
 
@@ -430,22 +445,37 @@ function EpisodeRow({ journey, isCurrent, isPlaying, isFav, onPlay, onFav, onOpe
 }
 
 function HomeView({ journeys, currentId, isPlaying, favorites, onPlay, onFav, onOpen }) {
-  const featured = journeys[0];
+  const { t } = useLang();
+  const [cat, setCat] = useState("all"); // all | s2 | s1 | sj
+  const groups = groupJourneys(journeys);
+  // the hero is the latest Special Journey (web-app exclusive); with none, the latest journey
+  const specials = groups.find((g) => g.key === "sj");
+  const featured = specials ? specials.items[0] : journeys[0];
+  const featuredSpecial = !!specials;
   const isFeaturedCurrent = featured.id === currentId;
+  const shown = cat === "all" ? groups : groups.filter((g) => g.key === cat);
+  const chipInfo = {
+    all: { Icon: Layers, label: "All", sub: t("journeys.cat.all") },
+    s2: { img: "/journeys-art/season2.png", label: "Season 2", sub: t("journeys.cat.s2") },
+    s1: { img: "/journeys-art/season1.png", label: "Season 1", sub: t("journeys.cat.s1") },
+    sj: { img: "/journeys-art/special.png", label: "Special Journeys", sub: "" },
+  };
+  const chips = ["all", ...groups.map((g) => g.key)].filter((k) => chipInfo[k]);
   return (
     <div className="view fade-in">
       <img src={LOGO_NOBG_B64} alt="The Van" className="home-logo" />
       <h1 className="page-title">Journeys</h1>
+      <p className="journeys-sub">{t("journeys.subtitle")}</p>
 
       <div
         className="hero-card"
         style={{ backgroundImage: `linear-gradient(180deg, rgba(10,13,11,0.15) 0%, rgba(10,13,11,0.55) 55%, rgba(10,13,11,0.94) 100%), url(${featured.imageUrl})` }}
       >
-        <span className="hero-badge">✦ LATEST JOURNEY</span>
+        <span className={`hero-badge ${featuredSpecial ? "hero-badge-special" : ""}`}>{featuredSpecial ? "✦ LATEST SPECIAL JOURNEY" : "✦ LATEST JOURNEY"}</span>
         <div className="hero-bottom">
           <div className="hero-text" onClick={() => onOpen(featured.id)}>
             <div className="hero-title">{featured.title}</div>
-            <div className="hero-date">{featured.date}</div>
+            <div className="hero-date">{featured.date}{featuredSpecial ? <span className="hero-excl">{"  |  "}{t("journeys.exclusive")}</span> : null}</div>
           </div>
           <button className="play-btn-lg" onClick={() => onPlay(featured.id)} aria-label="play latest">
             {isFeaturedCurrent && isPlaying ? (
@@ -459,21 +489,39 @@ function HomeView({ journeys, currentId, isPlaying, favorites, onPlay, onFav, on
 
       <PromotionSlot placement="JOURNEYS_FEATURED" variant="list" titleKey="promo.journeysFeatured" />
 
-      <h2 className="section-title">All episodes</h2>
-      <div className="ep-list">
-        {journeys.map((j) => (
-          <EpisodeRow
-            key={j.id}
-            journey={j}
-            isCurrent={j.id === currentId}
-            isPlaying={isPlaying}
-            isFav={favorites.includes(j.id)}
-            onPlay={onPlay}
-            onFav={onFav}
-            onOpen={onOpen}
-          />
-        ))}
+      <h2 className="section-title">{t("journeys.pickCategory")}</h2>
+      <div className="jcat-row" role="tablist">
+        {chips.map((k) => {
+          const { Icon, img, label, sub } = chipInfo[k];
+          return (
+            <button key={k} role="tab" aria-selected={cat === k} className={`jcat ${k === "sj" ? "jcat-special" : k === "s2" ? "jcat-s2" : k === "s1" ? "jcat-s1" : ""} ${cat === k ? "jcat-active" : ""}`} onClick={() => setCat(k)}>
+              <span className="jcat-ic">{img ? <img src={img} alt="" draggable="false" /> : <Icon size={32} strokeWidth={1.7} />}</span>
+              <span className="jcat-label">{label}</span>
+              {sub ? <span className="jcat-sub">{sub}</span> : null}
+            </button>
+          );
+        })}
       </div>
+
+      {shown.map((g) => (
+        <section key={g.key} className="jgroup">
+          <h2 className="section-title">{g.label}</h2>
+          <div className="ep-list">
+            {g.items.map((j) => (
+              <EpisodeRow
+                key={j.id}
+                journey={j}
+                isCurrent={j.id === currentId}
+                isPlaying={isPlaying}
+                isFav={favorites.includes(j.id)}
+                onPlay={onPlay}
+                onFav={onFav}
+                onOpen={onOpen}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
@@ -3407,7 +3455,7 @@ function TheVanAppInner() {
     <PromotionsProvider webhookUrl={ROUTE_SHEET_WEBHOOK_URL} actions={promoActions}>
     <ContentProvider webhookUrl={ROUTE_SHEET_WEBHOOK_URL} onEvent={trackEvent} myVanSongs={myVanSongs} onSaveSong={handleSaveSong} onSongPlay={() => setIsPlaying(false)}>
     <div className="app-root">
-      <style>{CSS}{PROMO_CSS}{CONTENT_CSS}{PUSH_CSS}{REDESIGN_CSS}{POSTCARD_CSS}</style>
+      <style>{CSS}{PROMO_CSS}{CONTENT_CSS}{PUSH_CSS}{REDESIGN_CSS}{POSTCARD_CSS}{JOURNEYS_CSS}</style>
       {tab !== "home" && <div className="rd-atmo" aria-hidden="true"><img src={HOME_HERO_WEBP} alt="" /></div>}
       <audio
         ref={audioRef}
