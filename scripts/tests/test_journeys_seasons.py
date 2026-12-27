@@ -38,6 +38,8 @@ with sync_playwright() as p:
     check("Season 2 = #20,#25,#28 newest first", s2 == ["Journey #28", "Journey #25", "Journey #20"])
     s1 = pg.locator(".jgroup").nth(1).locator(".ep-title").all_inner_texts()
     check("Season 1 = #19,#1", s1 == ["Journey #19", "Journey #1"])
+    imgs = pg.locator(".jcat-ic img").evaluate_all("els=>els.map(e=>[e.getAttribute('src'),e.naturalWidth])")
+    check("Season 2 / Season 1 cards use the supplied icons (loaded)", [i[0] for i in imgs] == ["/journeys-art/season2.png", "/journeys-art/season1.png"] and all(i[1] > 100 for i in imgs))
     pg.screenshot(path="/tmp/journeys_all.png")
     pg.locator(".jcat", has_text="Season 1").click(); pg.wait_for_timeout(300)
     check("Season 1 card filters", pg.locator(".jgroup").count() == 1 and pg.locator(".jgroup .ep-title").all_inner_texts() == ["Journey #19", "Journey #1"] and pg.locator(".jcat-active .jcat-label").inner_text() == "Season 1")

@@ -11,12 +11,14 @@ export const JOURNEYS_CSS = `
   color: #f4f7f5; background: rgba(8, 24, 28, .55); border: 2px solid rgba(57, 172, 208, .42);
   transition: border-color .15s, box-shadow .15s, background .15s;
 }
-.jcat svg { color: #39ACD0; margin-bottom: 4px; }
+.jcat-ic { height: 40px; display: flex; align-items: center; justify-content: center; margin-bottom: 2px; }
+.jcat-ic svg { color: #39ACD0; }
+.jcat-ic img { height: 38px; width: auto; max-width: 100%; object-fit: contain; pointer-events: none; }
 .jcat-label { font-family: 'Poppins', sans-serif; font-weight: 700; font-size: 15px; line-height: 1.15; }
 .jcat-sub { font-size: 11.5px; line-height: 1.25; color: rgba(244, 247, 245, .62); }
 .jcat-active { border-color: #4fd8f0; background: rgba(57, 172, 208, .12); box-shadow: 0 0 0 1px rgba(79, 216, 240, .35), 0 0 22px rgba(57, 172, 208, .35); }
 .jcat-special { border-color: rgba(255, 210, 63, .55); background: rgba(40, 32, 8, .5); }
-.jcat-special svg, .jcat-special .jcat-label { color: #ffd23f; }
+.jcat-special .jcat-ic svg, .jcat-special .jcat-label { color: #ffd23f; }
 .jcat-special.jcat-active { border-color: #ffd23f; background: rgba(255, 210, 63, .1); box-shadow: 0 0 0 1px rgba(255, 210, 63, .35), 0 0 22px rgba(255, 210, 63, .28); }
 .jgroup .section-title { margin-top: 26px; }
 `;
