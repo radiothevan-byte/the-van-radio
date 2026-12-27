@@ -3,6 +3,13 @@
 // Merged into DICT by i18n.jsx. {name} placeholders are filled by t(key, {name: value}).
 
 export const SCREENS_EL = {
+  // Journeys screen
+  "journeys.subtitle": "Όλες οι εκπομπές, οργανωμένες ανά σεζόν και οι Special Journeys αποκλειστικά στο web app.",
+  "journeys.exclusive": "Αποκλειστικά στο web app",
+  "journeys.pickCategory": "Επιλογή κατηγορίας",
+  "journeys.cat.all": "Όλες οι εκπομπές",
+  "journeys.cat.s2": "Οι διαδρομές συνεχίζονται",
+  "journeys.cat.s1": "Οι πρώτες μας διαδρομές",
   // My Van / Favourites
   "fav.noSongs.title": "Δεν έχεις αποθηκεύσει τραγούδια ακόμα",
   "fav.noSongs.sub": "Αποθήκευσε τραγούδια από τον Van Atlas.",
@@ -213,6 +220,13 @@ export const SCREENS_EL = {
 };
 
 export const SCREENS_EN = {
+  // Journeys screen
+  "journeys.subtitle": "All our shows, organised by season — and the Special Journeys, exclusively in the web app.",
+  "journeys.exclusive": "Exclusive to the web app",
+  "journeys.pickCategory": "Choose a category",
+  "journeys.cat.all": "All episodes",
+  "journeys.cat.s2": "The journeys continue",
+  "journeys.cat.s1": "Our first journeys",
   "fav.noSongs.title": "You haven't saved any songs yet",
   "fav.noSongs.sub": "Save songs from the Van Atlas.",
   "fav.noCards.title": "You haven't saved any postcards yet",
