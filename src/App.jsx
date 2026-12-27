@@ -9,7 +9,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from "react"
 // Atlas tried to load, regardless of whether the data fetch itself
 // succeeded. Renamed the import to MapIcon (only usage updated below) so the
 // global `Map` constructor is free again.
-import { Heart, Map as MapIcon, Info, Play, Pause, SkipBack, SkipForward, Instagram, Globe, ChevronRight, Radio, X, Mail, Smile, MapPin, Upload, Image as ImageIcon, CheckCircle2, Share2, Layers, Compass } from "lucide-react";
+import { Heart, Map as MapIcon, Info, Play, Pause, SkipBack, SkipForward, Instagram, Globe, ChevronRight, Radio, X, Mail, Smile, MapPin, Upload, Image as ImageIcon, CheckCircle2, Share2, Layers } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Polyline, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -458,7 +458,7 @@ function HomeView({ journeys, currentId, isPlaying, favorites, onPlay, onFav, on
     all: { Icon: Layers, label: "All", sub: t("journeys.cat.all") },
     s2: { img: "/journeys-art/season2.png", label: "Season 2", sub: t("journeys.cat.s2") },
     s1: { img: "/journeys-art/season1.png", label: "Season 1", sub: t("journeys.cat.s1") },
-    sj: { Icon: Compass, label: "Special Journeys", sub: "" },
+    sj: { img: "/journeys-art/special.png", label: "Special Journeys", sub: "" },
   };
   const chips = ["all", ...groups.map((g) => g.key)].filter((k) => chipInfo[k]);
   return (
@@ -494,7 +494,7 @@ function HomeView({ journeys, currentId, isPlaying, favorites, onPlay, onFav, on
         {chips.map((k) => {
           const { Icon, img, label, sub } = chipInfo[k];
           return (
-            <button key={k} role="tab" aria-selected={cat === k} className={`jcat ${k === "sj" ? "jcat-special" : ""} ${cat === k ? "jcat-active" : ""}`} onClick={() => setCat(k)}>
+            <button key={k} role="tab" aria-selected={cat === k} className={`jcat ${k === "sj" ? "jcat-special" : k === "s2" ? "jcat-s2" : k === "s1" ? "jcat-s1" : ""} ${cat === k ? "jcat-active" : ""}`} onClick={() => setCat(k)}>
               <span className="jcat-ic">{img ? <img src={img} alt="" draggable="false" /> : <Icon size={32} strokeWidth={1.7} />}</span>
               <span className="jcat-label">{label}</span>
               {sub ? <span className="jcat-sub">{sub}</span> : null}
