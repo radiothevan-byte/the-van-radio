@@ -28,6 +28,11 @@ import { classifyJourney, groupJourneys, isSpecialTitle, SPECIAL_ID_BASE } from 
 import { JOURNEYS_CSS } from "./journeysstyle.js";
 import { NotificationsBell, PUSH_CSS } from "./push.jsx";
 import { trackEvent, trackReturningVisit } from "./analytics.js";
+import { planJourney } from "./journeyplan.js";
+import { pathLengthKm, boundsOf } from "./geo.js";
+// The land mask used for symbolic sea routes is only fetched when a journey
+// needs it (e.g. Athens → New York), never for ordinary routes.
+const loadSeaEngine = () => import("./seapath.js").then((m) => m.getSeaEngine());
 import { PromotionsProvider, PromotionSlot, PROMO_CSS } from "./promotions.jsx";
 
 const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCAFAAUADASIAAhEBAxEB/8QAHAABAAIDAQEBAAAAAAAAAAAAAAYHAQIFBAMI/8QAQRAAAQMDAwIDBQQGCgEFAAAAAQACAwQFEQYSIRMxB0FRFCJhcYEjMlKRFTRCYnOhCBYkM3KCorGywUMlU1SS0f/EABoBAQADAQEBAAAAAAAAAAAAAAABAwQCBQb/xAAwEQACAQIFAgQFBQEBAQAAAAAAAQIDEQQSITFBUWETInGBFJGxwfAFIzKh0fFC4f/aAAwDAQACEQMRAD8AvRERfHHvhERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBFkd1lCDVFutd7RwSAfmpsLmEWdzfUJvb6j80sLmEWd7fUfmgc09iClhcwiyXsHdzR9VkEEZBBCWFzVFtkLG9n4m/mEsDCLbyysb2+o/NRYGEWd7fxD803t9R+amwMIshzT2IKylgaotlguaO5A+ZUWBhFkOaexB+RWUsDVFsSB3wEy31CmwuaotuFgvaO5A+ZUWBhFnqMzjc38wspYXNUWxIHdY3t/E381NgYRbAg9kJA7pYGqLO5vqPzWeEsDVFssHuoBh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X2rnZRagsVRTU9NYXwERspGgFgD/ADeCdzicd+3CsjQhGNktGcOpJu74L08J/ESs19b69tztooLhbpmwztZnY7IPIB5BGCCFO1DPCez2W36SguFlpqynju59ulFXJ1Jd7uMF3mBg4PmDnzUzXj18ud5VZG6nfKrhERVHQREQBau7rZau7qGSYREQkIiIDLe62Wg4WdxREGyLXcU3FSLGyLXcU3FBY2UW114d2rxAgoYbpNVxto5eqwQSAB2cZDgQQcgd+4Un3FNxUxm4u8XqQ43VmcnUulLRq20PtN2pGz0zsFoBw6JwGA5h/ZIUb0V4Nad0TLPNE6ouUkjg5hrg17YcHILWgYDs497up1lMrpVZqOVPQjJG97Hy9hpTWCtNNB7WGdPr9MdTb+HdjOPgtYrdRwVE9TFSU8c9RgTSNjaHS4/EcZP1X33FNxXOZnVjyiz20UBt4t9GKJ2SaboN6Rycn3cY7r61NDS1lI6jqaaCemc3a6GSMOYR6bTxhfXcU3FMz6kWPNbbVQWelFLbqKno6cEkRQRhjc+uAvtU08VZTS01RG2WGZjo5GOGQ5pGCD8wt9xTcovrcm3BS1V/RjtUtwc6m1DXU1tc/eKTpB7mfAOJx24yRlWpYtLWjTtkjstvoomULWkOje0O6hPcvz94nzyuruKbirZ4ipNWkziNKMXdI85tdAaD9HmipjRbdnsxib0tvptxjC+7ImRMbHG1rGNAa1rRgADyAWdxTcVVc6sQfxP8KqLxIgpXvrZKCupNzYp2sDwWu5LXN4yMjI5XG1X4A2fUVts9PSV0tuntlM2kEzYw8TsBzlwyPeyXHP7ytHcmVdHE1IpKL2OXSi3do8MdjtrLTT2l9FBNRU8bImQzRh7cNGBwRjK9FTQUlYyJlTSwTthcHxiSNrgxw7EZHBHqvtlNxVWZnVkfGe30dVPFUT0tPNNCcxSyRtc+P/CSMj6JV0FJXtY2spaepEbt7BNG1+13qMjgr7bim4qMwsfKqoaSuYxlXSwVDY3B7BLGHhrh2IyOCPVcW9+H2ldRXBtxu1jo6yraAOq9py7Hbdg+99V39xTcV0puOzDinuYiijgjZFExscbAGtY0YDQOwA8gt1ruKbiubk2NkWu4puKCxsi13FNxQWNlq7um4rBOVACIiEhERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQBERAEREAREQH/2Q==";
@@ -1303,7 +1308,7 @@ function RouteLeafletMap({ selected, onSelect, onFreePick, flyTarget }) {
   const isCustom = selected && !ROUTE_DESTINATIONS.some((d) => d.name === selected.name);
   return (
     <div className="route-leaflet-wrap">
-      <MapContainer center={[38.6, 23.4]} zoom={6} minZoom={5} scrollWheelZoom className="route-leaflet-map">
+      <MapContainer center={[38.6, 23.4]} zoom={6} minZoom={3} worldCopyJump scrollWheelZoom className="route-leaflet-map">
         <MapInvalidateOnMount />
         <MapFlyToTarget target={flyTarget} />
         <TileLayer
@@ -1331,9 +1336,10 @@ function RouteLeafletMap({ selected, onSelect, onFreePick, flyTarget }) {
 // Forward geocoding via Nominatim (same service already used for reverse
 // geocoding). Searches only on Enter / button press (and a gentle debounce for
 // suggestions), never on every keystroke, to respect Nominatim's usage policy.
-async function searchPlaces(query) {
+function geoLangParam(lang) { return lang === "en" ? "en,el" : "el,en"; }
+async function searchPlaces(query, lang) {
   try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=0&accept-language=el&q=${encodeURIComponent(query)}`);
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=0&accept-language=${geoLangParam(lang)}&q=${encodeURIComponent(query)}`);
     if (!res.ok) return null;
     const data = await res.json();
     return (Array.isArray(data) ? data : [])
@@ -1352,7 +1358,7 @@ async function searchPlaces(query) {
 // Search bar + map. `onSearchPick({ name, lat, lon, full })` is called when the
 // person picks a result; the existing click-on-map selection is unchanged.
 function RouteMapWithSearch({ selected, onSelect, onFreePick, onSearchPick }) {
-  const { t, pn } = useLang();
+  const { t, pn, lang } = useLang();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [searchState, setSearchState] = useState("idle"); // idle | loading | done | error
@@ -1365,7 +1371,7 @@ function RouteMapWithSearch({ selected, onSelect, onFreePick, onSearchPick }) {
     if (text.length < 3) { setResults([]); setSearchState("idle"); return; }
     lastQueryRef.current = text;
     setSearchState("loading");
-    const found = await searchPlaces(text);
+    const found = await searchPlaces(text, lang);
     if (lastQueryRef.current !== text) return; // a newer search superseded this one
     if (found === null) { setResults([]); setSearchState("error"); return; }
     setResults(found);
@@ -1431,14 +1437,22 @@ function RouteMapWithSearch({ selected, onSelect, onFreePick, onSearchPick }) {
 
 function FitRouteBounds({ coords }) {
   const map = useMap();
+  // A signature instead of the array identity: callers rebuild the array on
+  // every animation frame, which must not re-fit the camera each time.
+  const sig = coords && coords.length > 1
+    ? [coords.length, ...[0, Math.floor(coords.length / 2), coords.length - 1].map((i) => coords[i].join())].join("|")
+    : "";
   useEffect(() => {
     if (!coords || coords.length < 2) return;
     map.invalidateSize();
     const t1 = setTimeout(() => map.invalidateSize(), 150);
     const t2 = setTimeout(() => map.invalidateSize(), 500);
-    map.fitBounds(coords, { padding: [36, 36] });
+    // No animation: a zoom animation still running when the map is torn down
+    // (each leg of a journey re-mounts it) throws inside Leaflet.
+    map.fitBounds(coords, { padding: [36, 36], animate: false });
     return () => { clearTimeout(t1); clearTimeout(t2); };
-  }, [coords, map]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, map]);
   return null;
 }
 
@@ -1471,9 +1485,13 @@ function RouteLeafletJourneyMap({ destination, mode, vanPct, routeCoords, routeS
   const pathCoords = hasRoad ? routeCoords : [[origin.lat, origin.lon], [destination.lat, destination.lon]];
   const vanPos = mode === "driving" ? pointAlongPath(pathCoords, vanPct) : null;
   const vanFacingEast = mode === "driving" ? headingIsEastward(pathCoords, vanPct) : true;
+  // Start already fitted to the route (no flash of the default Greece view).
+  const startBounds = boundsOf(pathCoords);
   return (
     <div className="route-leaflet-wrap">
       <MapContainer
+        bounds={startBounds}
+        boundsOptions={{ padding: [36, 36] }}
         center={[38.6, 23.4]}
         zoom={6}
         scrollWheelZoom={false}
@@ -1700,13 +1718,16 @@ function buildFerryLegs(destination, ferryInfo, routeCoords, routeCoords2, secon
 // dashed) and animates a van or ferry icon along whichever leg is active.
 function RouteLeafletFerryMap({ legs, activeLegIndex, vanPct, badge }) {
   const { t, lang } = useLang();
-  const allCoords = legs.flatMap((l) => l.coords);
+  const allCoords = useMemo(() => legs.flatMap((l) => l.coords), [legs]);
   const activeLeg = legs[activeLegIndex];
   const vanPos = activeLeg && vanPct != null ? pointAlongPath(activeLeg.coords, vanPct) : null;
   const vanFacingEast = activeLeg && vanPct != null ? headingIsEastward(activeLeg.coords, vanPct) : true;
+  const startBounds = useMemo(() => boundsOf(allCoords), [allCoords]);
   return (
     <div className="route-leaflet-wrap">
       <MapContainer
+        bounds={startBounds}
+        boundsOptions={{ padding: [36, 36] }}
         center={[38.6, 23.4]}
         zoom={6}
         scrollWheelZoom={false}
@@ -1726,7 +1747,9 @@ function RouteLeafletFerryMap({ legs, activeLegIndex, vanPct, badge }) {
             key={i}
             positions={leg.coords}
             pathOptions={
-              leg.kind === "ferry"
+              leg.kind === "symbolic"
+                ? { color: "#FFB020", weight: 3, dashArray: "8,12", opacity: 0.85 }
+                : leg.kind === "ferry"
                 ? { color: "#FFB020", weight: 3, dashArray: "2,10", opacity: 0.9 }
                 : leg.ready
                   ? { color: "#39ACD0", weight: 4, opacity: 0.9 }
@@ -1742,7 +1765,7 @@ function RouteLeafletFerryMap({ legs, activeLegIndex, vanPct, badge }) {
             icon={makeRoutePinIcon(lang === "en" && leg.labelEn ? leg.labelEn : leg.label, i === legs.length - 1)}
           />
         ))}
-        {vanPos && <Marker position={vanPos} icon={activeLeg.kind === "ferry" ? makeFerryIcon(vanFacingEast) : makeVanIcon(vanFacingEast)} />}
+        {vanPos && <Marker position={vanPos} icon={activeLeg.kind !== "road" ? makeFerryIcon(vanFacingEast) : makeVanIcon(vanFacingEast)} />}
       </MapContainer>
       {badge && <div className="route-map-badge">{badge}</div>}
     </div>
@@ -1755,9 +1778,9 @@ function invertProjection(leftPct, topPct) {
   return { lat, lon };
 }
 
-async function reverseGeocodePlace(lat, lon) {
+async function reverseGeocodePlace(lat, lon, lang) {
   try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=el&zoom=12`);
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=${geoLangParam(lang)}&zoom=12`);
     if (!res.ok) return null;
     const data = await res.json();
     const a = data.address || {};
@@ -1892,6 +1915,33 @@ function prefersReducedMotion() {
   try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
 }
 
+// Global journeys (anything the island registry doesn't cover): the planner
+// returns road / ferry / symbolic legs. This adds the labels the map pins use
+// and flattens the animation into a sequence of "leg" and "message" items:
+// road → (casting off) → ferry → (docked) → road …, any number of times.
+function labelPlanLegs(legs, destination) {
+  return legs.map((leg, i) => (i === legs.length - 1
+    ? { ...leg, label: destination.name }
+    : { ...leg, label: "Λιμάνι", labelEn: "Port" }));
+}
+function buildGlobalSequence(legs) {
+  const seq = [{ type: "msg", key: "route.preparing", ms: 900 }];
+  legs.forEach((leg, i) => {
+    if (leg.kind === "road") { seq.push({ type: "leg", i }); return; }
+    seq.push({ type: "msg", key: "route.casting", ms: 1600 });
+    seq.push({ type: "leg", i });
+    seq.push({ type: "msg", key: "route.docked", ms: 900 });
+  });
+  return seq;
+}
+// Animation length follows the distance so a world-sized crossing still
+// finishes in a reasonable time and a short hop is not rushed.
+function globalLegDuration(leg) {
+  const km = pathLengthKm(leg.coords);
+  if (leg.kind === "road") return Math.round(Math.min(4500, 1800 + km * 0.8));
+  return Math.round(Math.min(6000, 2200 + km * 0.25));
+}
+
 function PickRouteView() {
   const { t, pn, lang } = useLang();
   const genreLabel = (g) => (g === ROUTE_GENRES[ROUTE_GENRES.length - 1] ? t("genre.decide") : (lang === "en" && (("genre." + g) in DICT.en)) ? t("genre." + g) : g);
@@ -1912,9 +1962,14 @@ function PickRouteView() {
   // Second leg (arrival port → destination) — only used for island journeys.
   const [routeCoords2, setRouteCoords2] = useState(null);
   const [routeStatus2, setRouteStatus2] = useState("idle");
+  // Global journeys: the planner's result and the position in its animation.
+  const [plan, setPlan] = useState(null);
+  const [gPos, setGPos] = useState(0);
   const rafRef = useRef(null);
 
   const ferryInfo = getFerryInfo(destination);
+  const gLegs = useMemo(() => (!ferryInfo && plan && plan.hasSea && destination ? labelPlanLegs(plan.legs, destination) : null), [plan, destination, ferryInfo]);
+  const gSeq = useMemo(() => (gLegs ? buildGlobalSequence(gLegs) : []), [gLegs]);
   const secondLegNeeded = !!ferryInfo && !isSamePlace(ferryInfo.arrivalPort, destination || ferryInfo.arrivalPort);
   const ferryLegs = ferryInfo ? buildFerryLegs(destination, ferryInfo, routeCoords, routeCoords2, secondLegNeeded) : null;
 
@@ -1948,6 +2003,52 @@ function PickRouteView() {
     rafRef.current = requestAnimationFrame(tick);
     return () => rafRef.current && cancelAnimationFrame(rafRef.current);
   }, [step]);
+
+  // Global journeys: walks the sequence — messages hold briefly, legs animate
+  // for a distance-based time. Van on roads, ferry (with the van aboard) on
+  // sea legs, switching as many times as the route needs.
+  useEffect(() => {
+    if (step !== "g_run") return;
+    const item = gSeq[gPos];
+    const advance = () => {
+      setVanPct(0);
+      if (gPos + 1 >= gSeq.length) setStep("arrived"); else setGPos(gPos + 1);
+    };
+    if (!item) { setStep("arrived"); return; }
+    if (item.type === "msg") {
+      const tm = setTimeout(advance, item.ms);
+      return () => clearTimeout(tm);
+    }
+    const leg = gLegs[item.i];
+    if (prefersReducedMotion()) {
+      setVanPct(1);
+      const tm = setTimeout(advance, 700);
+      return () => clearTimeout(tm);
+    }
+    const duration = globalLegDuration(leg);
+    const start = performance.now();
+    let endTimer = null;
+    function tick(now) {
+      const f = Math.min(1, (now - start) / duration);
+      setVanPct(f);
+      if (f < 1) rafRef.current = requestAnimationFrame(tick);
+      else endTimer = setTimeout(advance, 350);
+    }
+    rafRef.current = requestAnimationFrame(tick);
+    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); if (endTimer) clearTimeout(endTimer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, gPos]);
+
+  // The person pressed send while the route was still being worked out:
+  // wait for it (instead of animating a guess), then start.
+  useEffect(() => {
+    if (step !== "waiting") return;
+    const go = () => { setGPos(0); setVanPct(0); setStep(gLegs ? "g_run" : "driving"); };
+    if (routeStatus !== "loading") { go(); return; }
+    const tm = setTimeout(go, 25000);
+    return () => clearTimeout(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, routeStatus, gLegs]);
 
   // Message-only stages ("preparing" / "boarding_ferry") — just a hold, then advance.
   useEffect(() => {
@@ -2007,7 +2108,7 @@ function PickRouteView() {
   function handleFreePick(lat, lon) {
     const placeholder = { name: `Σημείο (${lat.toFixed(2)}, ${lon.toFixed(2)})`, lat, lon, resolving: true };
     setDestination(placeholder);
-    reverseGeocodePlace(lat, lon).then((name) => {
+    reverseGeocodePlace(lat, lon, lang).then((name) => {
       setDestination((d) => {
         if (!d || d.lat !== lat || d.lon !== lon) return d;
         return { ...d, name: name || d.name, resolving: false };
@@ -2032,6 +2133,8 @@ function PickRouteView() {
     setRouteStatus("idle");
     setRouteCoords2(null);
     setRouteStatus2("idle");
+    setPlan(null);
+    setGPos(0);
   }
 
   // Pre-fetch the real road route(s) as soon as a destination is picked, so
@@ -2046,6 +2149,7 @@ function PickRouteView() {
     setRouteCoords(null);
     setRouteStatus2("idle");
     setRouteCoords2(null);
+    setPlan(null);
     if (ferry) {
       fetchRoadRoute(ATHENS, ferry.departurePort, { retryWideSnap: true }).then((coords) => {
         if (cancelled) return;
@@ -2061,10 +2165,20 @@ function PickRouteView() {
         });
       }
     } else {
-      fetchRoadRoute(ATHENS, destination).then((coords) => {
+      // Anywhere in the world. A plain road route behaves exactly as before;
+      // ferry sections (from the routing data) and symbolic sea crossings
+      // come back as extra legs.
+      planJourney(ATHENS, destination, { apiKey: ORS_API_KEY, getSea: loadSeaEngine, homePort: PIRAEUS_PORT }).then((p) => {
         if (cancelled) return;
-        setRouteCoords(coords);
-        setRouteStatus(coords ? "ready" : "unavailable");
+        setPlan(p);
+        if (p.hasSea) {
+          setRouteCoords(null);
+          setRouteStatus(p.status === "ready" ? "ready" : "unavailable");
+        } else {
+          const coords = p.legs[0] && p.legs[0].ready ? p.legs[0].coords : null;
+          setRouteCoords(coords);
+          setRouteStatus(coords ? "ready" : "unavailable");
+        }
       });
     }
     return () => { cancelled = true; };
@@ -2077,10 +2191,13 @@ function PickRouteView() {
     }
     setBlockedMsg("");
     markRouteSubmitted();
-    trackEvent("route_submit", { ferry: !!ferryInfo });
+    trackEvent("route_submit", { ferry: !!ferryInfo || !!gLegs, symbolic: !!(plan && plan.symbolic) });
     submitRoute();
     setVanPct(0);
-    setStep(ferryInfo ? "preparing" : "driving");
+    setGPos(0);
+    if (ferryInfo) setStep("preparing");
+    else if (routeStatus === "loading") setStep("waiting");
+    else setStep(gLegs ? "g_run" : "driving");
   }
 
   const canProceedSong = destination && genre && userName.trim() && songTitle.trim() && artist.trim();
@@ -2093,7 +2210,9 @@ function PickRouteView() {
           <h1 className="page-title route-rows-title">{t("route.title")}</h1>
           <div className="route-rows-map">
             {destination ? (
-              ferryInfo ? (
+              gLegs ? (
+                <RouteLeafletFerryMap legs={gLegs} activeLegIndex={0} vanPct={null} badge={plan.symbolic ? t("route.symbolicBadge") : t("route.ferryRealBadge")} />
+              ) : ferryInfo ? (
                 <RouteLeafletFerryMap
                   legs={ferryLegs}
                   activeLegIndex={0}
@@ -2160,6 +2279,7 @@ function PickRouteView() {
               📍 {destination.resolving ? t("route.locating") : pn(destination.name)}
               <br /><span>{t("route.stopAdded")}</span>
               {getFerryInfo(destination) && <><br /><span>{t("route.hasFerry")}</span></>}
+              {gLegs && <><br /><span>{plan.symbolic ? t("route.symbolicHasSea") : t("route.hasFerry")}</span></>}
             </div>
           )}
         </RouteSheet>
@@ -2218,6 +2338,36 @@ function PickRouteView() {
           <RouteLeafletJourneyMap destination={destination} mode="driving" vanPct={vanPct} routeCoords={routeCoords} />
         </div>
       )}
+
+      {step === "waiting" && (
+        <div className="fade-in route-driving">
+          <div className="route-ferry-message">{t("route.preparing")}</div>
+        </div>
+      )}
+
+      {step === "g_run" && gLegs && gSeq[gPos] && (gSeq[gPos].type === "msg" ? (
+        <div className="fade-in route-driving">
+          <div className="route-ferry-message">{t(gSeq[gPos].key)}</div>
+        </div>
+      ) : (() => {
+        const i = gSeq[gPos].i;
+        const leg = gLegs[i];
+        const heading = leg.kind !== "road"
+          ? t("route.crossingSea")
+          : i === gLegs.length - 1 ? t("route.lastLeg", { dest: pn(destination.name) })
+          : t("route.toPortGeneric");
+        return (
+          <div className="fade-in route-driving">
+            <div className="route-step-heading route-step-heading-center">{heading}</div>
+            <RouteLeafletFerryMap
+              legs={gLegs}
+              activeLegIndex={i}
+              vanPct={vanPct}
+              badge={leg.kind === "symbolic" ? t("route.symbolicBadge") : leg.kind === "ferry" ? t("route.crossingBadge") : undefined}
+            />
+          </div>
+        );
+      })())}
 
       {step === "preparing" && (
         <div className="fade-in route-driving">
@@ -2359,7 +2509,7 @@ function resizePostcardPhoto(file) {
 }
 
 function PostcardsView() {
-  const { t, pn } = useLang();
+  const { t, pn, lang } = useLang();
   const [pickedPoint, setPickedPoint] = useState(null); // real coords from search or map click — never invented
   const [story, setStory] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -2400,7 +2550,7 @@ function PostcardsView() {
   function handleFreePick(lat, lon) {
     const placeholder = { lat, lon, name: `Σημείο (${lat.toFixed(2)}, ${lon.toFixed(2)})`, resolving: true };
     setPickedPoint(placeholder);
-    reverseGeocodePlace(lat, lon).then((name) => {
+    reverseGeocodePlace(lat, lon, lang).then((name) => {
       setPickedPoint((p) => (p && p.lat === lat && p.lon === lon ? { ...p, name: name || p.name, resolving: false } : p));
     });
   }
@@ -2933,7 +3083,7 @@ function VanAtlasView({ sharedPostcardId, sharedKind = "postcard", sharedNonce, 
       {status === "ready" && atlasView === "map" && (
         <>
           <div className="route-leaflet-wrap">
-            <MapContainer center={[38.6, 23.4]} zoom={6} minZoom={5} scrollWheelZoom className="route-leaflet-map">
+            <MapContainer center={[38.6, 23.4]} zoom={6} minZoom={3} worldCopyJump scrollWheelZoom className="route-leaflet-map">
               <MapInvalidateOnMount />
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
