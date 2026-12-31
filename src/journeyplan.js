@@ -71,6 +71,8 @@ const cacheKey = (o, d, radiuses) => [o.lat, o.lon, d.lat, d.lon].map((n) => Num
 // respect the free tier instead of hammering it.
 let queue = Promise.resolve();
 let pausedUntil = 0;
+/** Test hook: forget the rate-limit pause. */
+export function resetRouterState() { pausedUntil = 0; }
 function enqueue(fn) {
   const run = queue.then(() => fn());
   queue = run.catch(() => {}).then(() => new Promise((r) => setTimeout(r, MIN_GAP_MS)));
@@ -109,7 +111,8 @@ export function splitLegs(coords, ferrySpans) {
 }
 
 // Result: { ok:true, coords, ferrySpans } | { ok:false, kind:"no_route"|"unavailable" }
-export async function fetchRoute(origin, dest, { apiKey, fetchImpl, retryWideSnap = true, extraWide = false } = {}) {
+export async function fetchRoute(origin, dest, { apiKey, fetchImpl, retryWideSnap = true, extraWide = false, diag } = {}) {
+  const note = (what) => { if (diag) diag.push(what); };
   if (!apiKey || String(apiKey).includes("PASTE_")) return { ok: false, kind: "unavailable" };
   const f = fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
   if (!f) return { ok: false, kind: "unavailable" };
@@ -118,7 +121,7 @@ export async function fetchRoute(origin, dest, { apiKey, fetchImpl, retryWideSna
     const key = cacheKey(origin, dest, radiuses);
     const hit = readCache(key);
     if (hit) return hit.kind === "no_route" ? { ok: false, kind: "no_route" } : { ok: true, coords: hit.coords, ferrySpans: hit.ferrySpans };
-    if (Date.now() < pausedUntil) return { ok: false, kind: "unavailable" };
+    if (Date.now() < pausedUntil) { note("HTTP 429 (paused)"); return { ok: false, kind: "unavailable" }; }
     return enqueue(async () => {
       try {
         const body = { coordinates: [[origin.lon, origin.lat], [dest.lon, dest.lat]], extra_info: ["waytype"] };
@@ -128,9 +131,10 @@ export async function fetchRoute(origin, dest, { apiKey, fetchImpl, retryWideSna
           headers: { Authorization: apiKey, "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
-        if (res.status === 429) { pausedUntil = Date.now() + 60000; return { ok: false, kind: "unavailable" }; }
-        if (res.status >= 500) return { ok: false, kind: "unavailable" };
+        if (res.status === 429) { pausedUntil = Date.now() + 60000; note("HTTP 429"); return { ok: false, kind: "unavailable" }; }
+        if (res.status >= 500) { note("HTTP " + res.status); return { ok: false, kind: "unavailable" }; }
         if (!res.ok) {
+          note("HTTP " + res.status);
           // 400/404 with a routing error code = the router looked and found nothing
           writeCache(key, { kind: "no_route" });
           return { ok: false, kind: "no_route" };
@@ -154,6 +158,7 @@ export async function fetchRoute(origin, dest, { apiKey, fetchImpl, retryWideSna
         writeCache(key, { kind: "route", coords, ferrySpans });
         return out;
       } catch (err) {
+        note("network");
         return { ok: false, kind: "unavailable" };
       }
     });
@@ -165,7 +170,31 @@ export async function fetchRoute(origin, dest, { apiKey, fetchImpl, retryWideSna
   // Shore points taken from a coarse land mask can sit several km from the
   // nearest road: one last, wider attempt (only asked for by those callers).
   if (second.ok || second.kind === "unavailable" || !extraWide) return second;
-  return request([12000, 12000]);
+  // radiuses -1 = no snapping limit (shore points from a coarse mask)
+  return request([-1, -1]);
+}
+
+// Safety net for routers that route over a ferry without flagging it: ferry
+// geometry is a few long straight strokes over open water (roads have a point
+// every few hundred metres), so a stroke of 4 km or more whose sample points
+// lie on water per the land mask is a ferry.
+export async function ferrySpansByGeometry(coords, getSea) {
+  const long = [];
+  for (let i = 1; i < coords.length; i++) {
+    if (haversineKm(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]) >= 4) long.push(i);
+  }
+  if (!long.length || !getSea) return [];
+  const sea = await getSea();
+  const spans = [];
+  long.forEach((i) => {
+    const [a, b] = [coords[i - 1], coords[i]];
+    let wet = 0;
+    [0.25, 0.5, 0.75].forEach((f) => { if (sea.isOcean(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)) wet++; });
+    if (wet < 2) return;
+    const last = spans[spans.length - 1];
+    if (last && i - 1 - last[1] <= 3) last[1] = i; else spans.push([i - 1, i]);
+  });
+  return spans.filter(([a, b]) => pathLengthKm(coords.slice(a, b + 1)) >= MIN_FERRY_KM);
 }
 
 const straight = (a, b) => [[a.lat, a.lon], [b.lat, b.lon]];
@@ -192,8 +221,16 @@ function chain(legs) {
  *     symbolic, hasSea, indicative, status }
  */
 export async function planJourney(origin, dest, deps = {}) {
-  const common = { apiKey: deps.apiKey, fetchImpl: deps.fetchImpl };
+  const diag = [];
+  const common = { apiKey: deps.apiKey, fetchImpl: deps.fetchImpl, diag };
   const km = haversineKm(origin.lat, origin.lon, dest.lat, dest.lon);
+  const routeLegs = async (r) => {
+    let spans = r.ferrySpans;
+    if (!spans.length && deps.getSea && pathLengthKm(r.coords) > 100) {
+      try { spans = await ferrySpansByGeometry(r.coords, deps.getSea); } catch (e) { spans = []; }
+    }
+    return splitLegs(r.coords, spans);
+  };
   const done = (legs, extra = {}) => {
     const l = chain(legs);
     return {
@@ -202,6 +239,7 @@ export async function planJourney(origin, dest, deps = {}) {
       hasSea: l.some((x) => x.kind !== "road"),
       indicative: l.some((x) => !x.ready),
       status: l.every((x) => x.ready) ? "ready" : "unavailable",
+      diag: [...new Set(diag)],
       ...extra,
     };
   };
@@ -221,19 +259,46 @@ export async function planJourney(origin, dest, deps = {}) {
       const legs = [];
       if (haversineKm(origin.lat, origin.lon, home.lat, home.lon) >= 1) {
         const l1 = await fetchRoute(origin, home, { ...common, retryWideSnap: true });
-        if (l1.ok) splitLegs(l1.coords, l1.ferrySpans).forEach((x) => legs.push(x));
+        if (l1.ok) (await routeLegs(l1)).forEach((x) => legs.push(x));
         else legs.push({ kind: "road", coords: straight(origin, home), ready: false });
       }
       legs.push({ kind: "symbolic", coords: crossing.path, ready: true, symbolic: true });
       const tail = { lat: crossing.port.lat, lon: crossing.port.lon };
       if (haversineKm(tail.lat, tail.lon, dest.lat, dest.lon) > 3) {
         const l3 = await fetchRoute(tail, dest, { ...common, retryWideSnap: true, extraWide: true });
-        if (l3.ok) splitLegs(l3.coords, l3.ferrySpans).forEach((x) => legs.push(x));
+        if (l3.ok) (await routeLegs(l3)).forEach((x) => legs.push(x));
         else legs.push({ kind: "road", coords: straight(tail, dest), ready: false });
       }
       return done(legs);
     } catch (err) {
       console.error("Symbolic sea route unavailable:", err);
+      return null;
+    }
+  }
+
+  // A short sea hop the router could not give us (no ferry in its data, or the
+  // service failed): road to the coast, a ship over the gap (labelled
+  // symbolic — it is not from routing data), road on the other side.
+  async function crossingPlan() {
+    try {
+      const sea = await deps.getSea();
+      const c = sea.crossingNear(origin, dest);
+      if (!c) return null;
+      const legs = [];
+      const a = { lat: c.from.lat, lon: c.from.lon };
+      const l1 = await fetchRoute(origin, a, { ...common, retryWideSnap: true, extraWide: true });
+      if (l1.ok) (await routeLegs(l1)).forEach((x) => legs.push(x));
+      else legs.push({ kind: "road", coords: straight(origin, a), ready: false });
+      legs.push({ kind: "symbolic", coords: c.path, ready: true, symbolic: true });
+      const b = { lat: c.to.lat, lon: c.to.lon };
+      if (!c.inWater && haversineKm(b.lat, b.lon, dest.lat, dest.lon) > 3) {
+        const l3 = await fetchRoute(b, dest, { ...common, retryWideSnap: true, extraWide: true });
+        if (l3.ok) (await routeLegs(l3)).forEach((x) => legs.push(x));
+        else legs.push({ kind: "road", coords: straight(b, dest), ready: false });
+      }
+      return done(legs);
+    } catch (err) {
+      console.error("Sea crossing unavailable:", err);
       return null;
     }
   }
@@ -248,12 +313,18 @@ export async function planJourney(origin, dest, deps = {}) {
   }
 
   const r = await fetchRoute(origin, dest, { ...common, retryWideSnap: true });
-  if (r.ok) return done(splitLegs(r.coords, r.ferrySpans));
+  if (r.ok) return done(await routeLegs(r));
 
-  // The router answered "no road or ferry link" for a far, separate landmass.
-  if (r.kind === "no_route" && km >= SYMBOLIC_MIN_KM && deps.getSea) {
-    const sym = await symbolicPlan(false);
-    if (sym) return sym;
+  // No real route (no link in the router's data, or the service failed): use
+  // the land mask to put the ship where there is sea — a short hop if the
+  // destination is just across the water, else the symbolic world crossing.
+  if (deps.getSea) {
+    const hop = await crossingPlan();
+    if (hop) return hop;
+    if (km >= SYMBOLIC_MIN_KM) {
+      const sym = await symbolicPlan(false);
+      if (sym) return sym;
+    }
   }
   return done([{ kind: "road", coords: straight(origin, dest), ready: false }], { status: "unavailable" });
 }

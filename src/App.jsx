@@ -1478,7 +1478,7 @@ function RouteGreecePreview() {
   );
 }
 
-function RouteLeafletJourneyMap({ destination, mode, vanPct, routeCoords, routeStatus }) {
+function RouteLeafletJourneyMap({ destination, mode, vanPct, routeCoords, routeStatus, badgeNote }) {
   const { t, pn } = useLang();
   const origin = ATHENS;
   const hasRoad = routeCoords && routeCoords.length > 1;
@@ -1520,7 +1520,7 @@ function RouteLeafletJourneyMap({ destination, mode, vanPct, routeCoords, routeS
         <div className="route-map-badge">{t("route.calc")}</div>
       )}
       {mode === "preview" && routeStatus === "unavailable" && (
-        <div className="route-map-badge">{t("route.indicative")}</div>
+        <div className="route-map-badge">{t("route.indicative")}{badgeNote || ""}</div>
       )}
     </div>
   );
@@ -1970,6 +1970,9 @@ function PickRouteView() {
   const ferryInfo = getFerryInfo(destination);
   const gLegs = useMemo(() => (!ferryInfo && plan && plan.hasSea && destination ? labelPlanLegs(plan.legs, destination) : null), [plan, destination, ferryInfo]);
   const gSeq = useMemo(() => (gLegs ? buildGlobalSequence(gLegs) : []), [gLegs]);
+  // When the routing service could not answer (rate limit, outage…) say so on
+  // the badge — a dashed piece is then explained, not mysterious.
+  const diagNote = plan && plan.indicative && plan.diag && plan.diag.length ? ` [${plan.diag.join(", ")}]` : "";
   const secondLegNeeded = !!ferryInfo && !isSamePlace(ferryInfo.arrivalPort, destination || ferryInfo.arrivalPort);
   const ferryLegs = ferryInfo ? buildFerryLegs(destination, ferryInfo, routeCoords, routeCoords2, secondLegNeeded) : null;
 
@@ -2211,7 +2214,7 @@ function PickRouteView() {
           <div className="route-rows-map">
             {destination ? (
               gLegs ? (
-                <RouteLeafletFerryMap legs={gLegs} activeLegIndex={0} vanPct={null} badge={plan.symbolic ? t("route.symbolicBadge") : t("route.ferryRealBadge")} />
+                <RouteLeafletFerryMap legs={gLegs} activeLegIndex={0} vanPct={null} badge={(plan.symbolic ? t("route.symbolicBadge") : t("route.ferryRealBadge")) + diagNote} />
               ) : ferryInfo ? (
                 <RouteLeafletFerryMap
                   legs={ferryLegs}
@@ -2220,7 +2223,7 @@ function PickRouteView() {
                   badge={t("route.ferryBadge", { dep: pn(ferryInfo.departurePort.name), arr: lang === "en" ? placeLabel("en", ferryInfo.islandName) + " port" : ferryInfo.arrivalPort.name, dest: pn(destination.name) })}
                 />
               ) : (
-                <RouteLeafletJourneyMap destination={destination} mode="preview" vanPct={0} routeCoords={routeCoords} routeStatus={routeStatus} />
+                <RouteLeafletJourneyMap destination={destination} mode="preview" vanPct={0} routeCoords={routeCoords} routeStatus={routeStatus} badgeNote={diagNote} />
               )
             ) : (
               <RouteGreecePreview />

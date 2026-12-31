@@ -2,7 +2,8 @@
 // mocked OpenRouteService. Run: node scripts/tests/test_global_planner.mjs
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import { planJourney, parseOrsRoute, splitLegs } from "../../src/journeyplan.js";
+import { planJourney as planRaw, resetRouterState } from "../../src/journeyplan.js";
+const planJourney = async (...a) => { resetRouterState(); return planRaw(...a); };
 import { createSeaEngine } from "../../src/seapath.js";
 import { haversineKm, pathLengthKm } from "../../src/geo.js";
 
@@ -21,7 +22,7 @@ function densify(way) {
   const values = [];
   for (let i = 1; i < way.length; i++) {
     const [la0, lo0] = way[i - 1], [la1, lo1, type] = way[i];
-    const n = Math.max(1, Math.ceil(haversineKm(la0, lo0, la1, lo1) / 20));
+    const n = Math.max(1, Math.ceil(haversineKm(la0, lo0, la1, lo1) / (type === "ferry" ? 25 : 2)));
     const start = coords.length - 1;
     for (let k = 1; k <= n; k++) coords.push([la0 + ((la1 - la0) * k) / n, lo0 + ((lo1 - lo0) * k) / n]);
     values.push([start, coords.length - 1, type === "ferry" ? 9 : 3]);
@@ -111,14 +112,17 @@ console.log("Antimeridian (Apia, Samoa)");
   ok(jump < 60, `continuous across the 180th meridian (max step ${jump.toFixed(1)}°, max lon ${Math.max(...all.map((c) => c[1])).toFixed(0)})`);
 }
 
-// Router unreachable → honest indicative line on a mid-distance route (London-like)
+// Router unreachable on a London-like route: the ship still crosses the sea, the van drives the land
 console.log("Service down");
 {
   const down = async () => ({ ok: false, status: 503, json: async () => ({}) });
   const p = await planJourney(ATHENS, { lat: 51.5, lon: -0.12 }, { ...deps, fetchImpl: down });
-  ok(p.indicative && p.legs.length === 1 && !p.symbolic, "503 on London → indicative straight line, no symbolic ship");
+  ok(kinds(p) === "road>symbolic>road" && p.indicative, `503 on London → ${kinds(p)}, land parts dashed (indicative)`);
   const rl = await planJourney(ATHENS, { lat: 51.5, lon: -0.12 }, { ...deps, fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({}) }) });
-  ok(rl.indicative && !rl.symbolic, "429 (rate limit) on London → indicative, no symbolic ship");
+  ok(rl.legs.some((l) => l.kind === "symbolic"), "429 on London → ship over the Channel still shown");
+  // Without a sea engine (no land mask) the old honest indicative line remains
+  const nom = await planJourney(ATHENS, { lat: 51.5, lon: -0.12 }, { ...deps, getSea: undefined, fetchImpl: down });
+  ok(nom.indicative && nom.legs.length === 1 && !nom.symbolic, "no land mask + router down → indicative straight line");
   // Far intercontinental: the ship is drawn whatever the router says (500, CORS failure, 404…)
   for (const [label, f] of [["500", async () => ({ ok: false, status: 500, json: async () => ({}) })], ["network error", async () => { throw new TypeError("Failed to fetch"); }], ["429", async () => ({ ok: false, status: 429, json: async () => ({}) })]]) {
     const q = await planJourney(ATHENS, { lat: 40.71, lon: -74.0 }, { ...deps, fetchImpl: f });
@@ -131,6 +135,35 @@ console.log("Far same-continent (Beijing)");
 {
   const p = await planJourney(ATHENS, { lat: 39.9, lon: 116.4, name: "Beijing" }, deps);
   ok(p.symbolic && kinds(p).includes("symbolic"), `Beijing → ${kinds(p)}`);
+}
+// Router gives nothing: the ship still appears where there is sea (short hops)
+console.log("Router failing — short sea hops from the land mask");
+for (const [label, f] of [["500", async () => ({ ok: false, status: 500, json: async () => ({}) })], ["404 no route", async () => ({ ok: false, status: 404, json: async () => ({}) })]]) {
+  const lon = await planJourney(ATHENS, { lat: 51.5, lon: -0.12, name: "London" }, { ...deps, fetchImpl: f });
+  ok(kinds(lon) === "road>symbolic>road", `London, router ${label} → ${kinds(lon)}`);
+  const sea1 = lon.legs.find((l) => l.kind === "symbolic");
+  ok(sea1 && pathLengthKm(sea1.coords) < 200, `London: short channel hop (${sea1 && Math.round(pathLengthKm(sea1.coords))} km), not a world detour`);
+  ok(lon.diag.length > 0, `diagnostic recorded ${JSON.stringify(lon.diag)}`);
+  const kyt = await planJourney(ATHENS, { lat: 36.15, lon: 22.98, name: "Kythira" }, { ...deps, fetchImpl: f });
+  ok(kinds(kyt).includes("symbolic"), `Kythira, router ${label} → ${kinds(kyt)}`);
+  const dub = await planJourney(ATHENS, { lat: 53.35, lon: -6.26, name: "Dublin" }, { ...deps, fetchImpl: f });
+  ok(kinds(dub).includes("symbolic"), `Dublin, router ${label} → ${kinds(dub)}`);
+  const cy = await planJourney(ATHENS, { lat: 35.17, lon: 33.36, name: "Nicosia" }, { ...deps, fetchImpl: f });
+  ok(kinds(cy).includes("symbolic"), `Cyprus, router ${label} → ${kinds(cy)}`);
+}
+// Router that routes over a ferry but does NOT flag it (waytype all "street"): detected from geometry
+console.log("Unflagged ferry (geometry safety net)");
+{
+  const dense = (a, b, stepKm) => { const n = Math.max(1, Math.ceil(haversineKm(a[0], a[1], b[0], b[1]) / stepKm)); return Array.from({ length: n + 1 }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); };
+  const mk = (pts) => async () => ({ ok: true, status: 200, json: async () => ({ features: [{ geometry: { coordinates: pts.map(([la, lo]) => [lo, la]) }, properties: { extras: { waytypes: { values: [[0, pts.length - 1, 3]] } } } }] }) });
+  // Patras → (one 400 km stroke over the Ionian/Adriatic) → Bari → Rome by dense road
+  const route = [...dense([37.9838, 23.7275], [38.24, 21.73], 0.5), ...dense([38.24, 21.73], [40.63, 17.94], 400).slice(1), ...dense([40.63, 17.94], [41.9, 12.5], 0.5).slice(1)];
+  const p = await planJourney(ATHENS, { lat: 41.9, lon: 12.5, name: "Rome" }, { ...deps, fetchImpl: mk(route) });
+  ok(kinds(p) === "road>ferry>road", `unflagged crossing found from geometry → ${kinds(p)}`);
+  // A purely dense coastal road (no long strokes) must never become a ferry
+  const coast = dense([37.9838, 23.7275], [40.64, 22.94], 0.5);
+  const q = await planJourney(ATHENS, { lat: 40.64, lon: 22.94, name: "Thessaloniki" }, { ...deps, fetchImpl: mk(coast) });
+  ok(kinds(q) === "road", "dense road along the coast stays a road");
 }
 // Same landmass but router fails → no symbolic ship
 console.log("Same landmass, no route");

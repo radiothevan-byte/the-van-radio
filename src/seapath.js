@@ -363,7 +363,42 @@ export function createSeaEngine(polys) {
   }
   function pathKm(p) { let t = 0; for (let i = 1; i < p.length; i++) t += haversineKm(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1]); return t; }
 
-  return { landIdAt, landmassOf, isOcean, seaPath, coastalSeaPath, offshoreCandidates, segmentOpen, arcOpen };
+  // Short sea hop between two landmasses (Calais → Dover, Peloponnese →
+  // Kythira): the coast point of the ORIGIN's landmass nearest to the
+  // destination, and the matching shore (or the island itself when the mask is
+  // too coarse to show it). Used when the router gives no real ferry link.
+  function crossingNear(origin, dest, maxGapKm = 450) {
+    const oId = landmassOf(origin.lat, origin.lon);
+    if (oId === -1) return null;
+    const direct = landIdAt(dest.lat, dest.lon);
+    if (direct === oId) return null;
+    const nearest = (ring, lat, lon) => {
+      let best = null;
+      ring.forEach(([lo, la]) => {
+        const d = haversineKm(lat, lon, la, lo);
+        if (!best || d < best.d) best = { lat: la, lon: ((lo + 540) % 360) - 180, d };
+      });
+      return best;
+    };
+    const u = nearest(polygons[oId].rings[0], dest.lat, dest.lon);
+    let v;
+    let inWater = false;
+    if (direct === -1) {
+      // The mask shows open water at the destination: a small island it is too
+      // coarse to draw — unless it is simply a coastal point of the mainland.
+      if (u.d < 25) return null;
+      v = { lat: dest.lat, lon: dest.lon };
+      inWater = true;
+    } else {
+      v = nearest(polygons[direct].rings[0], u.lat, u.lon);
+    }
+    const gap = haversineKm(u.lat, u.lon, v.lat, v.lon);
+    if (gap > maxGapKm || gap < 1) return null;
+    if (!arcOpen([u.lat, u.lon], [v.lat, v.lon], Math.min(25, gap / 3))) return null;
+    return { from: u, to: v, inWater, path: greatCircle(u.lat, u.lon, v.lat, v.lon, Math.max(2, Math.ceil(gap / 15))), gapKm: gap };
+  }
+
+  return { crossingNear, landIdAt, landmassOf, isOcean, seaPath, coastalSeaPath, offshoreCandidates, segmentOpen, arcOpen };
 }
 
 let enginePromise = null;

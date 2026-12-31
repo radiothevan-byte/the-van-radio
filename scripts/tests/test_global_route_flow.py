@@ -35,7 +35,7 @@ def ors(r):
     if not way: return r.fulfill(status=404, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body='{"error":{"code":2009}}')
     coords, vals = [[way[0][1], way[0][0]]], []
     for i in range(1, len(way)):
-        a, c = way[i - 1], way[i]; n = max(1, math.ceil(hav(a[0], a[1], c[0], c[1]) / 20)); s = len(coords) - 1
+        a, c = way[i - 1], way[i]; n = max(1, math.ceil(hav(a[0], a[1], c[0], c[1]) / (25 if len(c) > 2 and c[2] == 'ferry' else 2))); s = len(coords) - 1
         for k in range(1, n + 1): coords.append([a[1] + (c[1] - a[1]) * k / n, a[0] + (c[0] - a[0]) * k / n])
         vals.append([s, len(coords) - 1, 9 if len(c) > 2 and c[2] == "ferry" else 3])
     body = {"features": [{"geometry": {"coordinates": coords}, "properties": {"extras": {"waytypes": {"values": vals}}}}]}
