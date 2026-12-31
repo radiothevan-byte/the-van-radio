@@ -108,14 +108,20 @@ console.log("Antimeridian (Apia, Samoa)");
   ok(jump < 60, `continuous across the 180th meridian (max step ${jump.toFixed(1)}°, max lon ${Math.max(...all.map((c) => c[1])).toFixed(0)})`);
 }
 
-// Router unreachable → honest indicative line, never a made-up route
+// Router unreachable → honest indicative line on a mid-distance route (London-like)
 console.log("Service down");
 {
   const down = async () => ({ ok: false, status: 503, json: async () => ({}) });
-  const p = await planJourney(ATHENS, { lat: 40.71, lon: -74.0 }, { ...deps, fetchImpl: down });
-  ok(p.indicative && p.legs.length === 1 && !p.symbolic, "503 → indicative straight line, no symbolic ship");
-  const rl = await planJourney(ATHENS, { lat: 40.71, lon: -74.0 }, { ...deps, fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({}) }) });
-  ok(rl.indicative && !rl.symbolic, "429 (rate limit) → indicative, no symbolic ship");
+  const p = await planJourney(ATHENS, { lat: 51.5, lon: -0.12 }, { ...deps, fetchImpl: down });
+  ok(p.indicative && p.legs.length === 1 && !p.symbolic, "503 on London → indicative straight line, no symbolic ship");
+  const rl = await planJourney(ATHENS, { lat: 51.5, lon: -0.12 }, { ...deps, fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({}) }) });
+  ok(rl.indicative && !rl.symbolic, "429 (rate limit) on London → indicative, no symbolic ship");
+  // Far intercontinental: the ship is drawn whatever the router says (500, CORS failure, 404…)
+  for (const [label, f] of [["500", async () => ({ ok: false, status: 500, json: async () => ({}) })], ["network error", async () => { throw new TypeError("Failed to fetch"); }], ["429", async () => ({ ok: false, status: 429, json: async () => ({}) })]]) {
+    const q = await planJourney(ATHENS, { lat: 40.71, lon: -74.0 }, { ...deps, fetchImpl: f });
+    ok(q.symbolic && q.legs.some((l) => l.kind === "symbolic" && l.ready), `New York with router ${label} → symbolic ship still shown`);
+    ok(q.legs.filter((l) => l.kind !== "symbolic").every((l) => l.kind === "road"), "…only road legs besides it (dashed where the router failed)");
+  }
 }
 // Same landmass but router fails → no symbolic ship
 console.log("Same landmass, no route");

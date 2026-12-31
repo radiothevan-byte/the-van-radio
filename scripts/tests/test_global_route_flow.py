@@ -28,6 +28,7 @@ def pick(lat, lon):
         if hav(lat, lon, la, lo) < r: return SCEN[k]
     return None
 def ors(r):
+    if os.environ.get("ORS_FAIL"): return r.fulfill(status=int(os.environ["ORS_FAIL"]), content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body='{}')
     b = json.loads(r.request.post_data); (olon, olat), (dlon, dlat) = b["coordinates"]
     way = pick(dlat, dlon)
     if not way and hav(olat, olon, dlat, dlon) < 400: way = [[olat, olon], [dlat, dlon, "road"]]

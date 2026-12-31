@@ -19,6 +19,7 @@ import { haversineKm, pathLengthKm, unwrapPath } from "./geo.js";
 export const ORS_URL = "https://api.openrouteservice.org/v2/directions/driving-car/geojson";
 const WAYTYPE_FERRY = 9; // OpenRouteService waytype value for ferries
 const MIN_FERRY_KM = 1.5; // shorter "ferry" runs are routing noise, keep them as road
+const DIRECT_SYMBOLIC_KM = 5000; // farther than any road+ferry route the free router accepts
 const SYMBOLIC_MIN_KM = 1500; // below this a failed route stays a plain indicative line
 const CACHE_PREFIX = "van.route.v2:";
 const CACHE_TTL_MS = 30 * 24 * 3600 * 1000;
@@ -201,41 +202,53 @@ export async function planJourney(origin, dest, deps = {}) {
     };
   };
 
-  const r = await fetchRoute(origin, dest, { ...common, retryWideSnap: true });
-  if (r.ok) return done(splitLegs(r.coords, r.ferrySpans));
-
-  // The router answered "no road or ferry link": decide between a symbolic
-  // crossing (different landmasses, far away) and a plain indicative line.
-  if (r.kind === "no_route" && km >= SYMBOLIC_MIN_KM && deps.getSea) {
+  // Symbolic crossing: head road leg (origin → home harbour), the sea leg over
+  // open water, then a tail road leg from the shore to the destination. Road
+  // pieces that the router cannot give stay honest dashed lines (ready:false).
+  async function symbolicPlan() {
     try {
       const sea = await deps.getSea();
       const homeId = sea.landmassOf(origin.lat, origin.lon);
       const destId = sea.landmassOf(dest.lat, dest.lon);
-      if (homeId === -1 || destId === -1 || homeId !== destId) {
-        const home = deps.homePort || origin;
-        const crossing = sea.coastalSeaPath([home.lat, home.lon], dest.lat, dest.lon);
-        if (crossing) {
-          const legs = [];
-          const same = haversineKm(origin.lat, origin.lon, home.lat, home.lon) < 1;
-          if (!same) {
-            const l1 = await fetchRoute(origin, home, { ...common, retryWideSnap: true });
-            if (l1.ok) splitLegs(l1.coords, l1.ferrySpans).forEach((x) => legs.push(x));
-            else legs.push({ kind: "road", coords: straight(origin, home), ready: false });
-          }
-          legs.push({ kind: "symbolic", coords: crossing.path, ready: true, symbolic: true });
-          const port = crossing.port;
-          const tail = { lat: port.lat, lon: port.lon };
-          if (!port.inWater || haversineKm(port.lat, port.lon, dest.lat, dest.lon) > 3) {
-            if (haversineKm(port.lat, port.lon, dest.lat, dest.lon) > 3) {
-              const l3 = await fetchRoute(tail, dest, { ...common, retryWideSnap: true });
-              if (l3.ok) splitLegs(l3.coords, l3.ferrySpans).forEach((x) => legs.push(x));
-              else legs.push({ kind: "road", coords: straight(tail, dest), ready: false });
-            }
-          }
-          return done(legs);
-        }
+      if (homeId !== -1 && destId !== -1 && homeId === destId) return null;
+      const home = deps.homePort || origin;
+      const crossing = sea.coastalSeaPath([home.lat, home.lon], dest.lat, dest.lon);
+      if (!crossing) return null;
+      const legs = [];
+      if (haversineKm(origin.lat, origin.lon, home.lat, home.lon) >= 1) {
+        const l1 = await fetchRoute(origin, home, { ...common, retryWideSnap: true });
+        if (l1.ok) splitLegs(l1.coords, l1.ferrySpans).forEach((x) => legs.push(x));
+        else legs.push({ kind: "road", coords: straight(origin, home), ready: false });
       }
-    } catch (err) { /* fall through to the honest indicative line */ }
+      legs.push({ kind: "symbolic", coords: crossing.path, ready: true, symbolic: true });
+      const tail = { lat: crossing.port.lat, lon: crossing.port.lon };
+      if (haversineKm(tail.lat, tail.lon, dest.lat, dest.lon) > 3) {
+        const l3 = await fetchRoute(tail, dest, { ...common, retryWideSnap: true });
+        if (l3.ok) splitLegs(l3.coords, l3.ferrySpans).forEach((x) => legs.push(x));
+        else legs.push({ kind: "road", coords: straight(tail, dest), ready: false });
+      }
+      return done(legs);
+    } catch (err) {
+      console.error("Symbolic sea route unavailable:", err);
+      return null;
+    }
+  }
+
+  // Beyond the router's own distance limit (~6000 km of road) there is never a
+  // road/ferry route, so a different landmass this far away goes straight to
+  // the symbolic crossing instead of depending on how the router words its refusal.
+  if (km > DIRECT_SYMBOLIC_KM && deps.getSea) {
+    const sym = await symbolicPlan();
+    if (sym) return sym;
+  }
+
+  const r = await fetchRoute(origin, dest, { ...common, retryWideSnap: true });
+  if (r.ok) return done(splitLegs(r.coords, r.ferrySpans));
+
+  // The router answered "no road or ferry link" for a far, separate landmass.
+  if (r.kind === "no_route" && km >= SYMBOLIC_MIN_KM && deps.getSea) {
+    const sym = await symbolicPlan();
+    if (sym) return sym;
   }
   return done([{ kind: "road", coords: straight(origin, dest), ready: false }], { status: "unavailable" });
 }
