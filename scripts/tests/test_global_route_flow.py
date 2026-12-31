@@ -31,7 +31,7 @@ def ors(r):
     if os.environ.get("ORS_FAIL"): return r.fulfill(status=int(os.environ["ORS_FAIL"]), content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body='{}')
     b = json.loads(r.request.post_data); (olon, olat), (dlon, dlat) = b["coordinates"]
     way = pick(dlat, dlon)
-    if not way and hav(olat, olon, dlat, dlon) < 400: way = [[olat, olon], [dlat, dlon, "road"]]
+    if not way and hav(olat, olon, dlat, dlon) < 1500: way = [[olat, olon], [dlat, dlon, "road"]]
     if not way: return r.fulfill(status=404, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body='{"error":{"code":2009}}')
     coords, vals = [[way[0][1], way[0][0]]], []
     for i in range(1, len(way)):
@@ -41,7 +41,7 @@ def ors(r):
     body = {"features": [{"geometry": {"coordinates": coords}, "properties": {"extras": {"waytypes": {"values": vals}}}}]}
     return r.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps(body))
 PLACES = {"Θεσσαλονίκη": (40.64, 22.94), "Κύθηρα": (36.15, 22.98), "Κρήτη": (35.24, 24.81), "Ρώμη": (41.9, 12.5), "Λονδίνο": (51.5, -0.12), "Δουβλίνο": (53.35, -6.26),
-          "Κωνσταντινούπολη": (41.0, 28.98), "Νέα Υόρκη": (40.71, -74.0), "Τόκιο": (35.68, 139.76), "Σίδνεϊ": (-33.87, 151.21), "Χονολουλού": (21.31, -157.86), "Απία": (-13.83, -171.76)}
+          "Κωνσταντινούπολη": (41.0, 28.98), "Νέα Υόρκη": (40.71, -74.0), "Τόκιο": (35.68, 139.76), "Σίδνεϊ": (-33.87, 151.21), "Χονολουλού": (21.31, -157.86), "Απία": (-13.83, -171.76), "Μεξικό": (23.63, -102.55)}
 posts = []
 def handler(r):
     u = r.request.url; H = {"Access-Control-Allow-Origin": "*"}
@@ -81,6 +81,7 @@ ROUTES = [  # name, search text, expected vehicles in order (collapsed), expect 
     ("Athens → Tokyo", "Τόκιο", ["van", "ferry", "van"], "Συμβολική"),
     ("Athens → Sydney", "Σίδνεϊ", ["van", "ferry", "van"], "Συμβολική"),
     ("Athens → Honolulu", "Χονολουλού", ["van", "ferry", "van"], "Συμβολική"),
+    ("Athens → Mexico (inland, ~700 km from the sea)", "Μεξικό", ["van", "ferry", "van"], "Συμβολική"),
     ("Athens → Apia (crosses the 180th meridian)", "Απία", ["van", "ferry"], "Συμβολική"),
 ]
 only = set(sys.argv[1:])

@@ -54,7 +54,7 @@ const fetchImpl = async (url, init) => {
   const d = { lat: dlat, lon: dlon };
   let way = pick(d);
   // road legs to a port / from a coast point: short plain road
-  if (!way && haversineKm(olat, olon, dlat, dlon) < 400) way = [[olat, olon], [dlat, dlon, "road"]];
+  if (!way && haversineKm(olat, olon, dlat, dlon) < 2500) way = [[olat, olon], [dlat, dlon, "road"]];
   if (!way) return { ok: false, status: 404, json: async () => ({ error: { code: 2009 } }) };
   const { coords, values } = densify(way);
   return { ok: true, status: 200, json: async () => ({ features: [{ geometry: { coordinates: coords.map(([la, lo]) => [lo, la]) }, properties: { extras: { waytypes: { values } } } }] }) };
@@ -73,6 +73,9 @@ const TESTS = [
   ["Tokyo", { lat: 35.68, lon: 139.76 }, "road>symbolic>road"],
   ["Sydney", { lat: -33.87, lon: 151.21 }, "road>symbolic>road"],
   ["Honolulu", { lat: 21.31, lon: -157.86 }, "road>symbolic>road"],
+  ["Mexico (inland)", { lat: 23.63, lon: -102.55 }, "road>symbolic>road"],
+  ["Denver (inland)", { lat: 39.74, lon: -104.99 }, "road>symbolic>road"],
+  ["Johannesburg (inland)", { lat: -26.2, lon: 28.05 }, "road>symbolic>road"],
 ];
 for (const [name, dest, expect] of TESTS) {
   console.log(name);
@@ -122,6 +125,12 @@ console.log("Service down");
     ok(q.symbolic && q.legs.some((l) => l.kind === "symbolic" && l.ready), `New York with router ${label} → symbolic ship still shown`);
     ok(q.legs.filter((l) => l.kind !== "symbolic").every((l) => l.kind === "road"), "…only road legs besides it (dashed where the router failed)");
   }
+}
+// Far, same landmass (Beijing): symbolic ship to the coast + van, never a bare dashed line
+console.log("Far same-continent (Beijing)");
+{
+  const p = await planJourney(ATHENS, { lat: 39.9, lon: 116.4, name: "Beijing" }, deps);
+  ok(p.symbolic && kinds(p).includes("symbolic"), `Beijing → ${kinds(p)}`);
 }
 // Same landmass but router fails → no symbolic ship
 console.log("Same landmass, no route");

@@ -65,7 +65,7 @@ function writeCache(key, value) {
     if (s.length < 400000) localStorage.setItem(CACHE_PREFIX + key, s);
   } catch (e) { /* storage full or unavailable: caching is optional */ }
 }
-const cacheKey = (o, d, wide) => [o.lat, o.lon, d.lat, d.lon].map((n) => Number(n).toFixed(4)).join(",") + (wide ? "w" : "");
+const cacheKey = (o, d, radiuses) => [o.lat, o.lon, d.lat, d.lon].map((n) => Number(n).toFixed(4)).join(",") + (radiuses ? "r" + radiuses[0] : "");
 
 // One request at a time with a small gap; after a 429 pause for a minute so we
 // respect the free tier instead of hammering it.
@@ -109,13 +109,13 @@ export function splitLegs(coords, ferrySpans) {
 }
 
 // Result: { ok:true, coords, ferrySpans } | { ok:false, kind:"no_route"|"unavailable" }
-export async function fetchRoute(origin, dest, { apiKey, fetchImpl, retryWideSnap = true } = {}) {
+export async function fetchRoute(origin, dest, { apiKey, fetchImpl, retryWideSnap = true, extraWide = false } = {}) {
   if (!apiKey || String(apiKey).includes("PASTE_")) return { ok: false, kind: "unavailable" };
   const f = fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
   if (!f) return { ok: false, kind: "unavailable" };
 
   async function request(radiuses) {
-    const key = cacheKey(origin, dest, !!radiuses);
+    const key = cacheKey(origin, dest, radiuses);
     const hit = readCache(key);
     if (hit) return hit.kind === "no_route" ? { ok: false, kind: "no_route" } : { ok: true, coords: hit.coords, ferrySpans: hit.ferrySpans };
     if (Date.now() < pausedUntil) return { ok: false, kind: "unavailable" };
@@ -161,7 +161,11 @@ export async function fetchRoute(origin, dest, { apiKey, fetchImpl, retryWideSna
 
   const first = await request(null);
   if (first.ok || first.kind === "unavailable" || !retryWideSnap) return first;
-  return request([3000, 3000]);
+  const second = await request([3000, 3000]);
+  // Shore points taken from a coarse land mask can sit several km from the
+  // nearest road: one last, wider attempt (only asked for by those callers).
+  if (second.ok || second.kind === "unavailable" || !extraWide) return second;
+  return request([12000, 12000]);
 }
 
 const straight = (a, b) => [[a.lat, a.lon], [b.lat, b.lon]];
@@ -205,12 +209,12 @@ export async function planJourney(origin, dest, deps = {}) {
   // Symbolic crossing: head road leg (origin → home harbour), the sea leg over
   // open water, then a tail road leg from the shore to the destination. Road
   // pieces that the router cannot give stay honest dashed lines (ready:false).
-  async function symbolicPlan() {
+  async function symbolicPlan(sameLandAllowed) {
     try {
       const sea = await deps.getSea();
       const homeId = sea.landmassOf(origin.lat, origin.lon);
       const destId = sea.landmassOf(dest.lat, dest.lon);
-      if (homeId !== -1 && destId !== -1 && homeId === destId) return null;
+      if (!sameLandAllowed && homeId !== -1 && destId !== -1 && homeId === destId) return null;
       const home = deps.homePort || origin;
       const crossing = sea.coastalSeaPath([home.lat, home.lon], dest.lat, dest.lon);
       if (!crossing) return null;
@@ -223,7 +227,7 @@ export async function planJourney(origin, dest, deps = {}) {
       legs.push({ kind: "symbolic", coords: crossing.path, ready: true, symbolic: true });
       const tail = { lat: crossing.port.lat, lon: crossing.port.lon };
       if (haversineKm(tail.lat, tail.lon, dest.lat, dest.lon) > 3) {
-        const l3 = await fetchRoute(tail, dest, { ...common, retryWideSnap: true });
+        const l3 = await fetchRoute(tail, dest, { ...common, retryWideSnap: true, extraWide: true });
         if (l3.ok) splitLegs(l3.coords, l3.ferrySpans).forEach((x) => legs.push(x));
         else legs.push({ kind: "road", coords: straight(tail, dest), ready: false });
       }
@@ -234,11 +238,12 @@ export async function planJourney(origin, dest, deps = {}) {
     }
   }
 
-  // Beyond the router's own distance limit (~6000 km of road) there is never a
-  // road/ferry route, so a different landmass this far away goes straight to
-  // the symbolic crossing instead of depending on how the router words its refusal.
+  // Beyond the router's own distance limit (~6000 km of road) there is no
+  // routable road/ferry link, so the journey goes straight to the symbolic
+  // crossing (ship to the nearest coast, van for the rest) instead of
+  // depending on how the router words its refusal. Always labelled symbolic.
   if (km > DIRECT_SYMBOLIC_KM && deps.getSea) {
-    const sym = await symbolicPlan();
+    const sym = await symbolicPlan(true);
     if (sym) return sym;
   }
 
@@ -247,7 +252,7 @@ export async function planJourney(origin, dest, deps = {}) {
 
   // The router answered "no road or ferry link" for a far, separate landmass.
   if (r.kind === "no_route" && km >= SYMBOLIC_MIN_KM && deps.getSea) {
-    const sym = await symbolicPlan();
+    const sym = await symbolicPlan(false);
     if (sym) return sym;
   }
   return done([{ kind: "road", coords: straight(origin, dest), ready: false }], { status: "unavailable" });

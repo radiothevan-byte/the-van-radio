@@ -304,16 +304,19 @@ export function createSeaEngine(polys) {
 
   // Open-water points near a destination, nearest first. A point that the mask
   // already shows as water (a tiny island, a harbour) is its own candidate.
-  function offshoreCandidates(lat, lon, limit = 14) {
+  // Inland destinations (Mexico City, Denver, Nairobi…) widen the search up to
+  // ~15° so the ship goes to the nearest coast and the van drives the rest.
+  function offshoreCandidates(lat, lon, limit = 8) {
     if (isOcean(lat, lon)) return [{ lat, lon, km: 0, inWater: true }];
     const out = [];
-    for (let r = 0.05; r <= 3 && out.length < limit; r += 0.05) {
+    for (let r = 0.05; r <= 15 && out.length < limit; r += r < 3 ? 0.05 : 0.25) {
       for (let a = 0; a < 360 && out.length < limit; a += 15) {
         const la = lat + r * Math.sin((a * Math.PI) / 180);
+        if (la < -78 || la > 72) continue;
         const lo = lon + (r * Math.cos((a * Math.PI) / 180)) / Math.max(0.2, Math.cos((lat * Math.PI) / 180));
         if (!isOcean(la, lo)) continue;
         const km = haversineKm(lat, lon, la, lo);
-        if (out.some((c) => haversineKm(c.lat, c.lon, la, lo) < 40)) continue;
+        if (out.some((c) => haversineKm(c.lat, c.lon, la, lo) < 150)) continue;
         out.push({ lat: la, lon: lo, km, inWater: false });
       }
     }
@@ -321,14 +324,44 @@ export function createSeaEngine(polys) {
   }
 
   // Symbolic sea path from a departure point to the sea next to a
-  // destination: the first offshore candidate that open water can reach wins.
+  // destination. Up to three nearby coast points are tried; the one with the
+  // shortest ship + drive wins (so Mexico City picks the Gulf coast, not a
+  // Pacific port that would need the Panama Canal).
   function coastalSeaPath(from, destLat, destLon) {
-    for (const c of offshoreCandidates(destLat, destLon)) {
+    const cands = offshoreCandidates(destLat, destLon, 14)
+      .map((c) => ({ c, est: haversineKm(from[0], from[1], c.lat, c.lon) + 1.4 * c.km }))
+      .sort((a, b) => a.est - b.est)
+      .slice(0, 3);
+    let best = null;
+    for (const { c } of cands) {
       const path = seaPath(from, [c.lat, c.lon]);
-      if (path) return { path, port: c };
+      if (!path) continue;
+      const cost = pathKm(path) + 1.4 * c.km;
+      if (!best || cost < best.cost) best = { path, port: c, cost };
     }
-    return null;
+    if (!best) return null;
+    // Walk from the offshore point toward the destination to the last water
+    // point before land (the shore): that is where the ship docks and the van
+    // takes over, so the road leg starts next to a real road, not out at sea.
+    const port = { ...best.port };
+    if (!port.inWater) {
+      const total = haversineKm(port.lat, port.lon, destLat, destLon);
+      const dLon = lonDelta(port.lon, destLon);
+      let last = [port.lat, port.lon];
+      for (let d = 4; d < total; d += 4) {
+        const f = d / total;
+        const la = port.lat + (destLat - port.lat) * f, lo = port.lon + dLon * f;
+        if (!isOcean(la, lo)) break;
+        last = [la, lo];
+      }
+      if (haversineKm(last[0], last[1], port.lat, port.lon) > 1) {
+        best.path = unwrapPath([...best.path, last], best.path[0][1]);
+        port.lat = last[0]; port.lon = last[1];
+      }
+    }
+    return { path: best.path, port };
   }
+  function pathKm(p) { let t = 0; for (let i = 1; i < p.length; i++) t += haversineKm(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1]); return t; }
 
   return { landIdAt, landmassOf, isOcean, seaPath, coastalSeaPath, offshoreCandidates, segmentOpen, arcOpen };
 }
